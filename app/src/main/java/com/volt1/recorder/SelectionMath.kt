@@ -20,6 +20,15 @@ object SelectionMath {
             .coerceIn(0L, totalFrames - 1L)
     }
 
+    /** A selection narrower than the whole track (0..1 means "none"). */
+    fun hasRange(selectionStart: Float, selectionEnd: Float): Boolean =
+        selectionEnd - selectionStart in 0.0005f..0.9995f
+
+    /** A tap at [position] outside an existing selection clears it. */
+    fun tapClearsSelection(position: Float, selectionStart: Float, selectionEnd: Float): Boolean =
+        hasRange(selectionStart, selectionEnd) &&
+            (position < selectionStart || position > selectionEnd)
+
     /** Non-empty [start, end) covering the selection fractions. */
     fun selectedFrames(
         totalFrames: Long,

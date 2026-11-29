@@ -67,3 +67,15 @@ class EditMappingTest {
         }
     }
 }
+
+class TapSelectionTest {
+    @Test
+    fun tapOutsideClearsInsideKeeps() {
+        assertTrue(SelectionMath.tapClearsSelection(0.1f, 0.3f, 0.6f))
+        assertTrue(SelectionMath.tapClearsSelection(0.9f, 0.3f, 0.6f))
+        assertTrue(!SelectionMath.tapClearsSelection(0.45f, 0.3f, 0.6f))
+        assertTrue(!SelectionMath.tapClearsSelection(0.3f, 0.3f, 0.6f))   // on the edge: keep
+        assertTrue(!SelectionMath.tapClearsSelection(0.1f, 0f, 1f))       // no selection: nothing to clear
+        assertTrue(!SelectionMath.tapClearsSelection(0.5f, 0.2f, 0.2f))   // empty
+    }
+}

@@ -1308,6 +1308,20 @@ class UnifiedWaveformView @JvmOverloads constructor(
                         if (
                             !pointerMoved
                         ) {
+                            // Tap outside the selected range drops the
+                            // selection; inside it only moves the playhead.
+                            if (
+                                SelectionMath.tapClearsSelection(
+                                    xToTimeline(x),
+                                    selectionStart,
+                                    selectionEnd
+                                )
+                            ) {
+                                selectionStart = 0f
+                                selectionEnd = 1f
+                                selectionChanged()
+                            }
+
                             movePlayheadTo(
                                 x
                             )

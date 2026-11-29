@@ -570,6 +570,15 @@ class UnifiedWaveformView @JvmOverloads constructor(
         invalidate()
     }
 
+    /** Shows timeline [start, end], clamped to the allowed zoom range. */
+    fun setViewport(start: Float, end: Float) {
+        val span = (end - start).coerceIn(minVisibleSpan(), 1f)
+        val newStart = start.coerceIn(0f, 1f - span)
+        visibleStart = newStart
+        visibleEnd = newStart + span
+        viewportChanged()
+    }
+
     fun resetZoom() {
         visibleStart =
             0f
@@ -607,6 +616,9 @@ class UnifiedWaveformView @JvmOverloads constructor(
     fun setPlaybackPosition(
         fraction: Float
     ) {
+        val previous =
+            playbackPosition
+
         playbackPosition =
             fraction.coerceIn(
                 0f,
@@ -617,7 +629,13 @@ class UnifiedWaveformView @JvmOverloads constructor(
             mode ==
             Mode.EDIT
         ) {
-            keepPlayheadVisible()
+            // Small forward steps = running playback -> scroll along.
+            // Anything else (seek, edit, undo) only needs to be visible.
+            val span = visibleEnd - visibleStart
+            val delta = playbackPosition - previous
+            keepPlayheadVisible(
+                follow = delta > 0f && delta < span * 0.1f
+            )
         }
 
         invalidate()
@@ -1515,7 +1533,7 @@ class UnifiedWaveformView @JvmOverloads constructor(
      * it at [FOLLOW_AT] of the width once it gets there (no page jumps).
      * A playhead outside the view (seek elsewhere) is centred.
      */
-    private fun keepPlayheadVisible() {
+    private fun keepPlayheadVisible(follow: Boolean) {
         val span =
             visibleEnd -
                 visibleStart
@@ -1528,7 +1546,8 @@ class UnifiedWaveformView @JvmOverloads constructor(
                     playbackPosition > visibleEnd ->
                     playbackPosition - span / 2f
 
-                playbackPosition > visibleStart + span * FOLLOW_AT ->
+                follow &&
+                    playbackPosition > visibleStart + span * FOLLOW_AT ->
                     playbackPosition - span * FOLLOW_AT
 
                 else ->

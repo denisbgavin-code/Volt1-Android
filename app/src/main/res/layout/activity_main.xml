@@ -48,7 +48,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
                     android:fontFamily="monospace"
-                    android:text="v0.5.1"
+                    android:text="v0.5.2"
                     android:textColor="#5E6672"
                     android:textSize="10sp" />
 
@@ -61,7 +61,7 @@
                     android:ellipsize="end"
                     android:gravity="end"
                     android:maxLines="1"
-                    android:text="○ Volt 1 offline"
+                    android:text="○ Volt 1 не подключён"
                     android:textColor="#8C95A3"
                     android:textSize="11sp"
                     android:textStyle="bold" />
@@ -92,7 +92,7 @@
                         android:layout_height="wrap_content"
                         android:fontFamily="sans-serif-medium"
                         android:minWidth="64dp"
-                        android:text="○ OFFLINE"
+                        android:text="○ НЕТ VOLT"
                         android:textColor="#7F8793"
                         android:textSize="11sp"
                         android:textStyle="bold" />
@@ -145,7 +145,7 @@
                     android:layout_marginTop="4dp"
                     android:ellipsize="end"
                     android:maxLines="2"
-                    android:text="24-bit / 48 kHz"
+                    android:text="24 бит / 48 кГц"
                     android:textColor="#8C95A3"
                     android:textSize="11sp" />
             </LinearLayout>
@@ -166,7 +166,7 @@
                     android:layout_weight="1"
                     android:ellipsize="middle"
                     android:maxLines="1"
-                    android:text="No file loaded"
+                    android:text="Файл не открыт"
                     android:textColor="#F4F7FA"
                     android:textSize="12sp" />
 
@@ -184,9 +184,13 @@
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
                 android:stateListAnimator="@null"
-                android:text="Takes"
+                android:text="Записи"
                 android:textAllCaps="false"
                 android:textColor="@color/tool_text"
+                android:autoSizeMaxTextSize="12sp"
+                android:autoSizeMinTextSize="8sp"
+                android:autoSizeTextType="uniform"
+                android:maxLines="1"
                 android:textSize="12sp" />
 
             <Button
@@ -203,9 +207,13 @@
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
                 android:stateListAnimator="@null"
-                android:text="Open…"
+                android:text="Открыть…"
                 android:textAllCaps="false"
                 android:textColor="@color/tool_text"
+                android:autoSizeMaxTextSize="12sp"
+                android:autoSizeMinTextSize="8sp"
+                android:autoSizeTextType="uniform"
+                android:maxLines="1"
                 android:textSize="12sp" />
             </LinearLayout>
 
@@ -216,7 +224,7 @@
             android:layout_marginStart="2dp"
             android:fontFamily="sans-serif-medium"
             android:letterSpacing="0.1"
-            android:text="SELECTION"
+            android:text="ВЫДЕЛЕННЫЙ УЧАСТОК"
             android:textColor="#5E6672"
             android:textSize="9sp" />
 
@@ -241,9 +249,13 @@
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
                 android:stateListAnimator="@null"
-                android:text="Cut"
+                android:text="Вырезать"
                 android:textAllCaps="false"
                 android:textColor="@color/tool_text_danger"
+                android:autoSizeMaxTextSize="12sp"
+                android:autoSizeMinTextSize="8sp"
+                android:autoSizeTextType="uniform"
+                android:maxLines="1"
                 android:textSize="12sp" />
 
             <Button
@@ -261,9 +273,13 @@
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
                 android:stateListAnimator="@null"
-                android:text="Crop"
+                android:text="Оставить"
                 android:textAllCaps="false"
                 android:textColor="@color/tool_text"
+                android:autoSizeMaxTextSize="12sp"
+                android:autoSizeMinTextSize="8sp"
+                android:autoSizeTextType="uniform"
+                android:maxLines="1"
                 android:textSize="12sp" />
 
             <Button
@@ -281,9 +297,13 @@
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
                 android:stateListAnimator="@null"
-                android:text="Fade in"
+                android:text="Нарастание"
                 android:textAllCaps="false"
                 android:textColor="@color/tool_text"
+                android:autoSizeMaxTextSize="12sp"
+                android:autoSizeMinTextSize="8sp"
+                android:autoSizeTextType="uniform"
+                android:maxLines="1"
                 android:textSize="12sp" />
 
             <Button
@@ -301,9 +321,13 @@
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
                 android:stateListAnimator="@null"
-                android:text="Fade out"
+                android:text="Затухание"
                 android:textAllCaps="false"
                 android:textColor="@color/tool_text"
+                android:autoSizeMaxTextSize="12sp"
+                android:autoSizeMinTextSize="8sp"
+                android:autoSizeTextType="uniform"
+                android:maxLines="1"
                 android:textSize="12sp" />
             </LinearLayout>
 
@@ -314,7 +338,7 @@
             android:layout_marginStart="2dp"
             android:fontFamily="sans-serif-medium"
             android:letterSpacing="0.1"
-            android:text="TRACK"
+            android:text="ВЕСЬ ТРЕК"
             android:textColor="#5E6672"
             android:textSize="9sp" />
 
@@ -339,9 +363,13 @@
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
                 android:stateListAnimator="@null"
-                android:text="Undo"
+                android:text="Отменить"
                 android:textAllCaps="false"
                 android:textColor="@color/tool_text"
+                android:autoSizeMaxTextSize="12sp"
+                android:autoSizeMinTextSize="8sp"
+                android:autoSizeTextType="uniform"
+                android:maxLines="1"
                 android:textSize="12sp" />
 
             <Button
@@ -359,9 +387,13 @@
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
                 android:stateListAnimator="@null"
-                android:text="Fit"
+                android:text="Весь вид"
                 android:textAllCaps="false"
                 android:textColor="@color/tool_text"
+                android:autoSizeMaxTextSize="12sp"
+                android:autoSizeMinTextSize="8sp"
+                android:autoSizeTextType="uniform"
+                android:maxLines="1"
                 android:textSize="12sp" />
 
             <Button
@@ -379,9 +411,13 @@
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
                 android:stateListAnimator="@null"
-                android:text="Normalize"
+                android:text="Нормализация"
                 android:textAllCaps="false"
                 android:textColor="@color/tool_text"
+                android:autoSizeMaxTextSize="12sp"
+                android:autoSizeMinTextSize="8sp"
+                android:autoSizeTextType="uniform"
+                android:maxLines="1"
                 android:textSize="12sp" />
 
             <Button
@@ -399,9 +435,13 @@
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
                 android:stateListAnimator="@null"
-                android:text="Save as…"
+                android:text="Сохранить…"
                 android:textAllCaps="false"
                 android:textColor="@color/on_accent_text"
+                android:autoSizeMaxTextSize="12sp"
+                android:autoSizeMinTextSize="8sp"
+                android:autoSizeTextType="uniform"
+                android:maxLines="1"
                 android:textSize="12sp"
                 android:textStyle="bold" />
             </LinearLayout>
@@ -411,7 +451,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:gravity="center"
-                android:text="Tap = seek · hold + drag = select · pinch = zoom · drag = pan · Back = undo"
+                android:text="Касание — перейти · удержать и вести — выделить · щипок — масштаб · свайп — сдвиг · «Назад» — отменить"
                 android:textColor="#4E5560"
                 android:textSize="10sp" />
         </LinearLayout>
@@ -439,9 +479,13 @@
             android:enabled="false"
             android:minWidth="0dp"
             android:stateListAnimator="@null"
-            android:text="● REC"
+            android:text="● ЗАПИСЬ"
             android:textAllCaps="false"
             android:textColor="@color/on_record_text"
+            android:autoSizeMaxTextSize="15sp"
+            android:autoSizeMinTextSize="10sp"
+            android:autoSizeTextType="uniform"
+            android:maxLines="1"
             android:textSize="15sp"
             android:textStyle="bold" />
 
@@ -457,9 +501,13 @@
             android:enabled="false"
             android:minWidth="0dp"
             android:stateListAnimator="@null"
-            android:text="▶ PLAY"
+            android:text="▶ ИГРАТЬ"
             android:textAllCaps="false"
             android:textColor="@color/on_accent_text"
+            android:autoSizeMaxTextSize="15sp"
+            android:autoSizeMinTextSize="10sp"
+            android:autoSizeTextType="uniform"
+            android:maxLines="1"
             android:textSize="15sp"
             android:textStyle="bold" />
 
@@ -475,9 +523,13 @@
             android:enabled="false"
             android:minWidth="0dp"
             android:stateListAnimator="@null"
-            android:text="■ STOP"
+            android:text="■ СТОП"
             android:textAllCaps="false"
             android:textColor="@color/on_stop_text"
+            android:autoSizeMaxTextSize="15sp"
+            android:autoSizeMinTextSize="10sp"
+            android:autoSizeTextType="uniform"
+            android:maxLines="1"
             android:textSize="15sp"
             android:textStyle="bold" />
     </LinearLayout>

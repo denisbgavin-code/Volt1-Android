@@ -296,7 +296,7 @@ class MainActivity : Activity() {
                 when {
                     recording -> {
                         recordStateView.setTextIfChanged(
-                            "● REC"
+                            "● ЗАПИСЬ"
                         )
 
                         recordStateView
@@ -307,7 +307,7 @@ class MainActivity : Activity() {
 
                     playbackActive -> {
                         recordStateView.setTextIfChanged(
-                            "▶ PLAY"
+                            "▶ ВОСПР."
                         )
 
                         recordStateView
@@ -318,7 +318,7 @@ class MainActivity : Activity() {
 
                     info != null -> {
                         recordStateView.setTextIfChanged(
-                            "● EDIT"
+                            "● ПРАВКА"
                         )
 
                         recordStateView
@@ -329,7 +329,7 @@ class MainActivity : Activity() {
 
                     voltPresent -> {
                         recordStateView.setTextIfChanged(
-                            "● READY"
+                            "● ГОТОВ"
                         )
 
                         recordStateView
@@ -340,7 +340,7 @@ class MainActivity : Activity() {
 
                     else -> {
                         recordStateView.setTextIfChanged(
-                            "○ OFFLINE"
+                            "○ НЕТ VOLT"
                         )
 
                         recordStateView
@@ -365,9 +365,9 @@ class MainActivity : Activity() {
                         info != null
                     ) {
                         if (editDirty) {
-                            "EDIT • UNSAVED CHANGES • PCM24 / 48 kHz / mono"
+                            "Редактор • есть несохранённые правки • PCM24 / 48 кГц / моно"
                         } else {
-                            "EDIT • PCM24 / 48 kHz / mono"
+                            "Редактор • PCM24 / 48 кГц / моно"
                         }
                     } else {
                         serviceStatus
@@ -381,7 +381,7 @@ class MainActivity : Activity() {
                                 ?: info.displayName
 
                         if (editDirty) {
-                            "$base • UNSAVED"
+                            "$base • не сохранено"
                         } else {
                             base
                         }
@@ -389,7 +389,7 @@ class MainActivity : Activity() {
                         RecorderService
                             .currentFile
                             .ifBlank {
-                                "No file loaded"
+                                "Файл не открыт"
                             }
                     }
                 )
@@ -935,7 +935,7 @@ class MainActivity : Activity() {
             volt == null
         ) {
             deviceStatusView.text =
-                "○ Volt 1 offline"
+                "○ Volt 1 не подключён"
 
             deviceStatusView
                 .setTextColor(
@@ -952,9 +952,9 @@ class MainActivity : Activity() {
 
         deviceStatusView.text =
             if (supports48k) {
-                "● Volt 1 ready • USB • 48 kHz"
+                "● Volt 1 • USB • 48 кГц"
             } else {
-                "● Volt 1 connected • 48 kHz unavailable"
+                "● Volt 1 • нет 48 кГц"
             }
 
         deviceStatusView
@@ -988,7 +988,7 @@ class MainActivity : Activity() {
         ) {
             showMessage(
                 "Volt 1/Android " +
-                    "не объявляет 48 kHz"
+                    "не объявляет 48 кГц"
             )
 
             return
@@ -1003,7 +1003,7 @@ class MainActivity : Activity() {
         editDirty = false
 
         statusView.text =
-            "Validating Volt 1 USB capture path…"
+            "Проверка тракта Volt 1…"
 
         startForegroundService(
             Intent(
@@ -1332,7 +1332,8 @@ class MainActivity : Activity() {
         uri: Uri,
         displayName: String,
         restoreState: EditState? = null,
-        keepViewport: Boolean = false
+        keepViewport: Boolean = false,
+        viewAfterLoad: ((WavInfo) -> ViewRestore)? = null
     ) {
         player.stop()
         playbackActive = false
@@ -1341,7 +1342,7 @@ class MainActivity : Activity() {
             ++loadGeneration
 
         statusView.text =
-            "Loading waveform…"
+            "Загрузка…"
 
         Thread {
             try {
@@ -1422,12 +1423,33 @@ class MainActivity : Activity() {
                             playbackPosition
                         )
 
+                    // Same place and zoom as before the edit / undo.
+                    val view =
+                        viewAfterLoad?.invoke(info)
+                            ?: restoreState?.let {
+                                ViewRestore(it.visibleStart, it.visibleEnd, it.playbackPosition)
+                            }
+
+                    if (view != null && !keepViewport) {
+                        playbackPosition =
+                            view.playback
+
+                        waveformView.setViewport(
+                            view.visibleStart,
+                            view.visibleEnd
+                        )
+
+                        waveformView.setPlaybackPosition(
+                            playbackPosition
+                        )
+                    }
+
                     fileView.text =
                         sessionDisplayName
                             ?: info.displayName
 
                     statusView.text =
-                        "EDIT • PCM24 / 48 kHz / mono"
+                        "Редактор • PCM24 / 48 кГц / моно"
 
                     updateEditButtons(
                         false
@@ -1657,10 +1679,12 @@ class MainActivity : Activity() {
     private fun deleteSelection() =
         rangeEdit(
             emptyMessage = "Переместите оба вертикальных маркера к удаляемому фрагменту",
-            busy = "Deleting range…",
-            done = "Range deleted • unsaved",
+            busy = "Вырезаю…",
+            done = "Вырезано • не сохранено",
             failed = "Ошибка удаления",
-            keepsLength = false
+            keepsLength = false,
+            frameMap = { start, end -> { f -> EditMapping.afterDelete(f, start, end) } },
+            playheadAfter = { start, _ -> start }
         ) { info, start, end ->
             WavFile.deleteSelectionWorking(this, info, start, end)
         }
@@ -1668,10 +1692,12 @@ class MainActivity : Activity() {
     private fun cropSelection() =
         rangeEdit(
             emptyMessage = "Сдвиньте вертикальные маркеры к нужному диапазону",
-            busy = "Cropping working edit…",
-            done = "Crop applied • unsaved",
+            busy = "Обрезаю…",
+            done = "Оставлен выделенный участок • не сохранено",
             failed = "Ошибка сохранения",
-            keepsLength = false
+            keepsLength = false,
+            frameMap = { start, end -> { f -> EditMapping.afterCrop(f, start, end) } },
+            playheadAfter = { _, _ -> 0L }
         ) { info, start, end ->
             WavFile.cropSelectionWorking(this, info, start, end)
         }
@@ -1680,10 +1706,10 @@ class MainActivity : Activity() {
         fadeIn: Boolean
     ) =
         rangeEdit(
-            emptyMessage = "Выделите участок для fade",
-            busy = if (fadeIn) "Fade in…" else "Fade out…",
-            done = if (fadeIn) "Fade in applied • unsaved" else "Fade out applied • unsaved",
-            failed = "Ошибка fade",
+            emptyMessage = "Выделите участок",
+            busy = if (fadeIn) "Нарастание…" else "Затухание…",
+            done = if (fadeIn) "Нарастание применено • не сохранено" else "Затухание применено • не сохранено",
+            failed = "Ошибка обработки",
             keepsLength = true
         ) { info, start, end ->
             WavFile.fadeSelectionWorking(this, info, start, end, fadeIn)
@@ -1695,8 +1721,8 @@ class MainActivity : Activity() {
 
         runWorkingEdit(
             info = info,
-            busy = "Normalizing to -1 dBFS…",
-            done = "Normalized to -1 dBFS • unsaved",
+            busy = "Нормализация до −1 dBFS…",
+            done = "Нормализовано до −1 dBFS • не сохранено",
             failed = "Ошибка нормализации",
             keepsLength = true
         ) {
@@ -1711,6 +1737,8 @@ class MainActivity : Activity() {
         done: String,
         failed: String,
         keepsLength: Boolean,
+        frameMap: ((Long, Long) -> (Long) -> Long)? = null,
+        playheadAfter: ((Long, Long) -> Long)? = null,
         operation: (WavInfo, Long, Long) -> Uri
     ) {
         val info =
@@ -1735,7 +1763,28 @@ class MainActivity : Activity() {
             return
         }
 
-        runWorkingEdit(info, busy, done, failed, keepsLength) {
+        // Length-changing edits: keep zoom and stay at the edit point.
+        val (visibleStart, visibleEnd) =
+            waveformView.visibleWindow()
+
+        val viewAfter: ((WavInfo) -> ViewRestore)? =
+            frameMap?.let { makeMap ->
+                val map = makeMap(start, end)
+                val playhead = playheadAfter?.invoke(start, end) ?: map(start)
+                val oldTotal = info.totalFrames
+                ({ newInfo: WavInfo ->
+                    EditMapping.viewport(
+                        oldTotal = oldTotal,
+                        newTotal = newInfo.totalFrames,
+                        visibleStart = visibleStart,
+                        visibleEnd = visibleEnd,
+                        playbackFrame = playhead,
+                        map = map
+                    )
+                })
+            }
+
+        runWorkingEdit(info, busy, done, failed, keepsLength, viewAfter) {
             operation(info, start, end)
         }
     }
@@ -1751,6 +1800,7 @@ class MainActivity : Activity() {
         done: String,
         failed: String,
         keepsLength: Boolean,
+        viewAfter: ((WavInfo) -> ViewRestore)? = null,
         operation: () -> Uri
     ) {
         player.stop()
@@ -1799,7 +1849,9 @@ class MainActivity : Activity() {
                         restoreState =
                             if (keepsLength) previousState else null,
                         keepViewport =
-                            keepsLength
+                            keepsLength,
+                        viewAfterLoad =
+                            viewAfter
                     )
                 }
 
@@ -1875,7 +1927,7 @@ class MainActivity : Activity() {
 
         setEditingBusy(
             true,
-            "Saving WAV…"
+            "Сохранение WAV…"
         )
 
         Thread {
@@ -1901,7 +1953,7 @@ class MainActivity : Activity() {
 
                     setEditingBusy(
                         false,
-                        "Saved: $savedName"
+                        "Сохранено: $savedName"
                     )
 
                     fileView.text =
@@ -1966,7 +2018,11 @@ class MainActivity : Activity() {
             selectionEnd =
                 selectionEnd,
             playbackPosition =
-                playbackPosition
+                playbackPosition,
+            visibleStart =
+                waveformView.visibleWindow().first,
+            visibleEnd =
+                waveformView.visibleWindow().second
         )
 
     private fun undoLastEdit():
@@ -2025,7 +2081,7 @@ class MainActivity : Activity() {
             state.playbackPosition
 
         statusView.text =
-            "UNDO • previous edit restored"
+            "Отменено • предыдущая версия восстановлена"
 
         loadRecording(
             uri = state.uri,
@@ -2399,7 +2455,9 @@ class MainActivity : Activity() {
         val dirty: Boolean,
         val selectionStart: Float,
         val selectionEnd: Float,
-        val playbackPosition: Float
+        val playbackPosition: Float,
+        val visibleStart: Float = 0f,
+        val visibleEnd: Float = 1f
     )
 
     companion object {

@@ -22,7 +22,7 @@
             android:paddingStart="12dp"
             android:paddingEnd="12dp"
             android:stateListAnimator="@null"
-            android:text="‹ BACK"
+            android:text="‹ Назад"
             android:textAllCaps="false"
             android:textColor="#F4F7FA"
             android:textSize="11sp"
@@ -34,7 +34,7 @@
             android:layout_height="wrap_content"
             android:layout_marginStart="12dp"
             android:layout_weight="1"
-            android:text="Takes"
+            android:text="Записи"
             android:textColor="#F4F7FA"
             android:textSize="16sp"
             android:textStyle="bold" />
@@ -45,7 +45,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
-        android:text="Loading…"
+        android:text="Загрузка…"
         android:textColor="#7F8793"
         android:textSize="11sp" />
 
@@ -62,7 +62,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
-        android:text="Tap = open in editor • hold = rename / share / delete"
+        android:text="Касание — открыть в редакторе • удержать — переименовать / поделиться / удалить"
         android:textColor="#626A76"
         android:textSize="10sp" />
 </LinearLayout>

@@ -1,9 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Layout, top to bottom, by how often and how urgently things are needed:
-  status -> waveform/time/level (what you look at) -> file -> edit tools
-  grouped by what they act on (selection vs whole track) -> transport pinned
-  at the bottom in the thumb zone, never scrolled away.
+  Top to bottom: status line -> card with time, track lanes (all spare
+  height) and input meter -> one row of tools -> transport pinned at the
+  bottom in the thumb zone.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
@@ -12,20 +11,15 @@
     android:fitsSystemWindows="true"
     android:orientation="vertical">
 
-    <ScrollView
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:fillViewport="true">
-
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
             android:orientation="vertical"
-            android:paddingStart="12dp"
-            android:paddingTop="10dp"
-            android:paddingEnd="12dp"
-            android:paddingBottom="10dp">
+            android:paddingStart="10dp"
+            android:paddingTop="6dp"
+            android:paddingEnd="10dp"
+            android:paddingBottom="6dp">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -48,7 +42,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
                     android:fontFamily="monospace"
-                    android:text="v0.8.1"
+                    android:text="v0.8.2"
                     android:textColor="#5E6672"
                     android:textSize="10sp" />
 
@@ -67,18 +61,17 @@
                     android:textStyle="bold" />
             </LinearLayout>
 
-            <!-- Takes all spare height; the waveform inside grows with it. -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="5dp"
                 android:layout_weight="1"
                 android:background="@drawable/studio_card"
                 android:orientation="vertical"
-                android:paddingStart="12dp"
-                android:paddingTop="10dp"
-                android:paddingEnd="12dp"
-                android:paddingBottom="10dp">
+                android:paddingStart="8dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="8dp"
+                android:paddingBottom="6dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -144,422 +137,317 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="4dp"
                     android:ellipsize="end"
-                    android:maxLines="2"
+                    android:maxLines="1"
                     android:text="24 бит / 48 кГц"
                     android:textColor="#8C95A3"
                     android:textSize="11sp" />
             </LinearLayout>
 
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/file"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="2dp"
-                    android:layout_marginEnd="6dp"
-                    android:layout_weight="1"
-                    android:ellipsize="middle"
-                    android:maxLines="1"
-                    android:text="Файл не открыт"
-                    android:textColor="#F4F7FA"
-                    android:textSize="12sp" />
-
-            <Button
-                android:id="@+id/takes"
-                style="?android:attr/buttonBarButtonStyle"
-                android:layout_width="72dp"
-                android:layout_height="36dp"
-                android:layout_marginStart="0dp"
-                android:layout_marginEnd="3dp"
-                                android:background="@drawable/studio_button_tool"
-                android:enabled="false"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp"
-                android:stateListAnimator="@null"
-                android:text="Записи"
-                android:textAllCaps="false"
-                android:textColor="@color/tool_text"
-                android:autoSizeMaxTextSize="12sp"
-                android:autoSizeMinTextSize="8sp"
-                android:autoSizeTextType="uniform"
-                android:maxLines="1"
-                android:textSize="12sp" />
-
-            <Button
-                android:id="@+id/openFile"
-                style="?android:attr/buttonBarButtonStyle"
-                android:layout_width="72dp"
-                android:layout_height="36dp"
-                android:layout_marginStart="3dp"
-                android:layout_marginEnd="0dp"
-                                android:background="@drawable/studio_button_tool"
-                android:enabled="false"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp"
-                android:stateListAnimator="@null"
-                android:text="Добавить…"
-                android:textAllCaps="false"
-                android:textColor="@color/tool_text"
-                android:autoSizeMaxTextSize="12sp"
-                android:autoSizeMinTextSize="8sp"
-                android:autoSizeTextType="uniform"
-                android:maxLines="1"
-                android:textSize="12sp" />
-            </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/tracksTitle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="2dp"
-                android:layout_weight="1"
-                android:fontFamily="sans-serif-medium"
-                android:letterSpacing="0.1"
-                android:text="ДОРОЖКИ 0/4"
-                android:textColor="#5E6672"
-                android:textSize="9sp" />
-
-            <Button
-                android:id="@+id/newProject"
-                style="?android:attr/buttonBarButtonStyle"
-                android:layout_width="wrap_content"
-                android:layout_height="30dp"
-                android:layout_marginStart="0dp"
-                android:background="@drawable/studio_button_tool"
-                android:enabled="false"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:stateListAnimator="@null"
-                android:text="Новый проект"
-                android:textAllCaps="false"
-                android:textColor="@color/tool_text"
-                android:textSize="11sp" />
-
-            <Button
-                android:id="@+id/mixdown"
-                style="?android:attr/buttonBarButtonStyle"
-                android:layout_width="wrap_content"
-                android:layout_height="30dp"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/studio_button_tool"
-                android:enabled="false"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:paddingStart="10dp"
-                android:paddingEnd="10dp"
-                android:stateListAnimator="@null"
-                android:text="Свести в WAV"
-                android:textAllCaps="false"
-                android:textColor="@color/tool_text"
-                android:textSize="11sp" />
-        </LinearLayout>
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:layout_marginStart="2dp"
-            android:fontFamily="sans-serif-medium"
-            android:letterSpacing="0.1"
-            android:text="ВЫДЕЛЕННЫЙ УЧАСТОК"
-            android:textColor="#5E6672"
-            android:textSize="9sp" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/deleteSelection"
-                style="?android:attr/buttonBarButtonStyle"
-                android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_marginStart="0dp"
-                android:layout_marginEnd="3dp"
-                android:layout_weight="1"
-                android:background="@drawable/studio_button_tool"
-                android:enabled="false"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp"
-                android:stateListAnimator="@null"
-                android:text="Вырезать"
-                android:textAllCaps="false"
-                android:textColor="@color/tool_text_danger"
-                android:autoSizeMaxTextSize="12sp"
-                android:autoSizeMinTextSize="8sp"
-                android:autoSizeTextType="uniform"
-                android:maxLines="1"
-                android:textSize="12sp" />
-
-            <Button
-                android:id="@+id/cropSelection"
-                style="?android:attr/buttonBarButtonStyle"
-                android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_marginStart="3dp"
-                android:layout_marginEnd="3dp"
-                android:layout_weight="1"
-                android:background="@drawable/studio_button_tool"
-                android:enabled="false"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp"
-                android:stateListAnimator="@null"
-                android:text="Оставить"
-                android:textAllCaps="false"
-                android:textColor="@color/tool_text"
-                android:autoSizeMaxTextSize="12sp"
-                android:autoSizeMinTextSize="8sp"
-                android:autoSizeTextType="uniform"
-                android:maxLines="1"
-                android:textSize="12sp" />
-
-            <Button
-                android:id="@+id/silenceSelection"
-                style="?android:attr/buttonBarButtonStyle"
-                android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_marginStart="3dp"
-                android:layout_marginEnd="0dp"
-                android:layout_weight="1"
-                android:background="@drawable/studio_button_tool"
-                android:enabled="false"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp"
-                android:stateListAnimator="@null"
-                android:text="Очистить"
-                android:textAllCaps="false"
-                android:textColor="@color/tool_text"
-                android:autoSizeMaxTextSize="12sp"
-                android:autoSizeMinTextSize="8sp"
-                android:autoSizeTextType="uniform"
-                android:maxLines="1"
-                android:textSize="12sp" />
-            </LinearLayout>
-
-            <LinearLayout
+            <!--
+              One row of tools (scrolls sideways on narrow screens) so the
+              track lanes get all remaining height. Groups: undo | edits of
+              the selected range | whole track | files and project | help.
+            -->
+            <HorizontalScrollView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="6dp"
-                android:orientation="horizontal">
+                android:fadingEdgeLength="16dp"
+                android:requiresFadingEdge="horizontal"
+                android:scrollbars="none">
 
+                <LinearLayout
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
-            <Button
-                android:id="@+id/fadeIn"
-                style="?android:attr/buttonBarButtonStyle"
-                android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_marginStart="0dp"
-                android:layout_marginEnd="3dp"
-                android:layout_weight="1"
-                android:background="@drawable/studio_button_tool"
-                android:enabled="false"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp"
-                android:stateListAnimator="@null"
-                android:text="Нарастание"
-                android:textAllCaps="false"
-                android:textColor="@color/tool_text"
-                android:autoSizeMaxTextSize="12sp"
-                android:autoSizeMinTextSize="8sp"
-                android:autoSizeTextType="uniform"
-                android:maxLines="1"
-                android:textSize="12sp" />
+                <Button
+                    android:id="@+id/undo"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="@drawable/studio_button_tool"
+                    android:enabled="false"
+                    android:minWidth="44dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:stateListAnimator="@null"
+                    android:text="↶ Отменить"
+                    android:textAllCaps="false"
+                    android:textColor="@color/tool_text"
+                    android:textSize="13sp" />
+                <View
+                    android:layout_width="1dp"
+                    android:layout_height="24dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="#2A3038" />
+                <Button
+                    android:id="@+id/deleteSelection"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="@drawable/studio_button_tool"
+                    android:enabled="false"
+                    android:minWidth="44dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:stateListAnimator="@null"
+                    android:text="Вырезать"
+                    android:textAllCaps="false"
+                    android:textColor="@color/tool_text_danger"
+                    android:textSize="13sp" />
+                <Button
+                    android:id="@+id/cropSelection"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="@drawable/studio_button_tool"
+                    android:enabled="false"
+                    android:minWidth="44dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:stateListAnimator="@null"
+                    android:text="Оставить"
+                    android:textAllCaps="false"
+                    android:textColor="@color/tool_text"
+                    android:textSize="13sp" />
+                <Button
+                    android:id="@+id/silenceSelection"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="@drawable/studio_button_tool"
+                    android:enabled="false"
+                    android:minWidth="44dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:stateListAnimator="@null"
+                    android:text="Очистить"
+                    android:textAllCaps="false"
+                    android:textColor="@color/tool_text"
+                    android:textSize="13sp" />
+                <Button
+                    android:id="@+id/fadeIn"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="@drawable/studio_button_tool"
+                    android:enabled="false"
+                    android:minWidth="44dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:stateListAnimator="@null"
+                    android:text="Нарастание"
+                    android:textAllCaps="false"
+                    android:textColor="@color/tool_text"
+                    android:textSize="13sp" />
+                <Button
+                    android:id="@+id/fadeOut"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="@drawable/studio_button_tool"
+                    android:enabled="false"
+                    android:minWidth="44dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:stateListAnimator="@null"
+                    android:text="Затухание"
+                    android:textAllCaps="false"
+                    android:textColor="@color/tool_text"
+                    android:textSize="13sp" />
+                <View
+                    android:layout_width="1dp"
+                    android:layout_height="24dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="#2A3038" />
+                <Button
+                    android:id="@+id/normalize"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="@drawable/studio_button_tool"
+                    android:enabled="false"
+                    android:minWidth="44dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:stateListAnimator="@null"
+                    android:text="Нормализация"
+                    android:textAllCaps="false"
+                    android:textColor="@color/tool_text"
+                    android:textSize="13sp" />
+                <Button
+                    android:id="@+id/fitWaveform"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="@drawable/studio_button_tool"
+                    android:enabled="false"
+                    android:minWidth="44dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:stateListAnimator="@null"
+                    android:text="Весь вид"
+                    android:textAllCaps="false"
+                    android:textColor="@color/tool_text"
+                    android:textSize="13sp" />
+                <View
+                    android:layout_width="1dp"
+                    android:layout_height="24dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="#2A3038" />
+                <Button
+                    android:id="@+id/saveAs"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="@drawable/studio_button_accent"
+                    android:enabled="false"
+                    android:minWidth="44dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:stateListAnimator="@null"
+                    android:text="Сохранить…"
+                    android:textAllCaps="false"
+                    android:textColor="@color/on_accent_text"
+                    android:textSize="13sp" android:textStyle="bold" />
+                <Button
+                    android:id="@+id/mixdown"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="@drawable/studio_button_tool"
+                    android:enabled="false"
+                    android:minWidth="44dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:stateListAnimator="@null"
+                    android:text="Свести в WAV"
+                    android:textAllCaps="false"
+                    android:textColor="@color/tool_text"
+                    android:textSize="13sp" />
+                <View
+                    android:layout_width="1dp"
+                    android:layout_height="24dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="#2A3038" />
+                <Button
+                    android:id="@+id/takes"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="@drawable/studio_button_tool"
+                    android:minWidth="44dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:stateListAnimator="@null"
+                    android:text="Записи"
+                    android:textAllCaps="false"
+                    android:textColor="@color/tool_text"
+                    android:textSize="13sp" />
+                <Button
+                    android:id="@+id/openFile"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="@drawable/studio_button_tool"
+                    android:minWidth="44dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:stateListAnimator="@null"
+                    android:text="Добавить…"
+                    android:textAllCaps="false"
+                    android:textColor="@color/tool_text"
+                    android:textSize="13sp" />
+                <Button
+                    android:id="@+id/newProject"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="@drawable/studio_button_tool"
+                    android:enabled="false"
+                    android:minWidth="44dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:stateListAnimator="@null"
+                    android:text="Новый проект"
+                    android:textAllCaps="false"
+                    android:textColor="@color/tool_text"
+                    android:textSize="13sp" />
+                <Button
+                    android:id="@+id/help"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="@drawable/studio_button_tool"
+                    android:minWidth="44dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:stateListAnimator="@null"
+                    android:text="?"
+                    android:textAllCaps="false"
+                    android:textColor="@color/tool_text"
+                    android:textSize="13sp" />
 
-            <Button
-                android:id="@+id/fadeOut"
-                style="?android:attr/buttonBarButtonStyle"
-                android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_marginStart="3dp"
-                android:layout_marginEnd="0dp"
-                android:layout_weight="1"
-                android:background="@drawable/studio_button_tool"
-                android:enabled="false"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp"
-                android:stateListAnimator="@null"
-                android:text="Затухание"
-                android:textAllCaps="false"
-                android:textColor="@color/tool_text"
-                android:autoSizeMaxTextSize="12sp"
-                android:autoSizeMinTextSize="8sp"
-                android:autoSizeTextType="uniform"
-                android:maxLines="1"
-                android:textSize="12sp" />
-            </LinearLayout>
+                    <TextView
+                        android:id="@+id/file"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:visibility="gone" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:layout_marginStart="2dp"
-            android:fontFamily="sans-serif-medium"
-            android:letterSpacing="0.1"
-            android:text="ВЕСЬ ТРЕК"
-            android:textColor="#5E6672"
-            android:textSize="9sp" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/undo"
-                style="?android:attr/buttonBarButtonStyle"
-                android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_marginStart="0dp"
-                android:layout_marginEnd="3dp"
-                android:layout_weight="1"
-                android:background="@drawable/studio_button_tool"
-                android:enabled="false"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp"
-                android:stateListAnimator="@null"
-                android:text="Отменить"
-                android:textAllCaps="false"
-                android:textColor="@color/tool_text"
-                android:autoSizeMaxTextSize="12sp"
-                android:autoSizeMinTextSize="8sp"
-                android:autoSizeTextType="uniform"
-                android:maxLines="1"
-                android:textSize="12sp" />
-
-            <Button
-                android:id="@+id/fitWaveform"
-                style="?android:attr/buttonBarButtonStyle"
-                android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_marginStart="3dp"
-                android:layout_marginEnd="3dp"
-                android:layout_weight="1"
-                android:background="@drawable/studio_button_tool"
-                android:enabled="false"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp"
-                android:stateListAnimator="@null"
-                android:text="Весь вид"
-                android:textAllCaps="false"
-                android:textColor="@color/tool_text"
-                android:autoSizeMaxTextSize="12sp"
-                android:autoSizeMinTextSize="8sp"
-                android:autoSizeTextType="uniform"
-                android:maxLines="1"
-                android:textSize="12sp" />
-
-            <Button
-                android:id="@+id/normalize"
-                style="?android:attr/buttonBarButtonStyle"
-                android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_marginStart="3dp"
-                android:layout_marginEnd="3dp"
-                android:layout_weight="1"
-                android:background="@drawable/studio_button_tool"
-                android:enabled="false"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp"
-                android:stateListAnimator="@null"
-                android:text="Нормализация"
-                android:textAllCaps="false"
-                android:textColor="@color/tool_text"
-                android:autoSizeMaxTextSize="12sp"
-                android:autoSizeMinTextSize="8sp"
-                android:autoSizeTextType="uniform"
-                android:maxLines="1"
-                android:textSize="12sp" />
-
-            <Button
-                android:id="@+id/saveAs"
-                style="?android:attr/buttonBarButtonStyle"
-                android:layout_width="0dp"
-                android:layout_height="36dp"
-                android:layout_marginStart="3dp"
-                android:layout_marginEnd="0dp"
-                android:layout_weight="1"
-                android:background="@drawable/studio_button_accent"
-                android:enabled="false"
-                android:minWidth="0dp"
-                android:minHeight="0dp"
-                android:paddingStart="2dp"
-                android:paddingEnd="2dp"
-                android:stateListAnimator="@null"
-                android:text="Сохранить…"
-                android:textAllCaps="false"
-                android:textColor="@color/on_accent_text"
-                android:autoSizeMaxTextSize="12sp"
-                android:autoSizeMinTextSize="8sp"
-                android:autoSizeTextType="uniform"
-                android:maxLines="1"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-            </LinearLayout>
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:gravity="center"
-                android:text="Касание — перейти · удержать и вести — выделить · щипок — масштаб · свайп — сдвиг · тянуть заголовок файла — сдвиг по времени · тянуть низ дорожки — высота · двойное касание фейдера — 0 дБ · удержать слева — меню дорожки"
-                android:textColor="#4E5560"
-                android:textSize="10sp" />
+                    <TextView
+                        android:id="@+id/tracksTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:visibility="gone" />
+                </LinearLayout>
+            </HorizontalScrollView>
         </LinearLayout>
-    </ScrollView>
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/studio_transport_bar"
         android:orientation="horizontal"
-        android:paddingStart="12dp"
-        android:paddingTop="10dp"
-        android:paddingEnd="12dp"
-        android:paddingBottom="12dp">
+        android:paddingStart="10dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="10dp"
+        android:paddingBottom="8dp">
 
         <Button
             android:id="@+id/start"
             style="?android:attr/buttonBarButtonStyle"
             android:layout_width="0dp"
-            android:layout_height="52dp"
+            android:layout_height="46dp"
             android:layout_marginStart="0dp"
             android:layout_marginEnd="4dp"
             android:layout_weight="1"
@@ -581,7 +469,7 @@
             android:id="@+id/playSelection"
             style="?android:attr/buttonBarButtonStyle"
             android:layout_width="0dp"
-            android:layout_height="52dp"
+            android:layout_height="46dp"
             android:layout_marginStart="4dp"
             android:layout_marginEnd="4dp"
             android:layout_weight="1.3"
@@ -603,7 +491,7 @@
             android:id="@+id/stop"
             style="?android:attr/buttonBarButtonStyle"
             android:layout_width="0dp"
-            android:layout_height="52dp"
+            android:layout_height="46dp"
             android:layout_marginStart="4dp"
             android:layout_marginEnd="0dp"
             android:layout_weight="1"

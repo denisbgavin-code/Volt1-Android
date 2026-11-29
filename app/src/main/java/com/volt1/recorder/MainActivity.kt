@@ -756,6 +756,7 @@ class MainActivity : Activity() {
             )
 
         mixdownButton.setOnClickListener { mixdown() }
+        findViewById<Button>(R.id.help).setOnClickListener { showHelp() }
         newProjectButton.setOnClickListener { confirmNewProject() }
 
         waveformView.onLaneSelected = { activateTrack(it) }
@@ -2403,6 +2404,26 @@ class MainActivity : Activity() {
         saveProject()
         statusView.text = "Дорожка ${index + 1}: начало " +
             TimeFormat.duration(track.offset * 1000L / 48_000L)
+    }
+
+    private fun showHelp() {
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Управление")
+            .setMessage(
+                "Дорожки\n" +
+                    "• Касание дорожки — сделать её активной (правки применяются к ней)\n" +
+                    "• Тянуть заголовок файла — сдвинуть файл по времени\n" +
+                    "• Тянуть нижний край дорожки — высота\n" +
+                    "• Слева: M — заглушить, S — соло, фейдер (двойное касание — 0 дБ), индикатор\n" +
+                    "• Удержать левую часть — меню: эффекты, панорама, убрать\n\n" +
+                    "Волна\n" +
+                    "• Касание — перейти; касание вне выделения — снять выделение\n" +
+                    "• Удержать и вести — выделить участок\n" +
+                    "• Щипок — масштаб, свайп — сдвиг, вертикальный свайп — прокрутка дорожек\n\n" +
+                    "«Назад» отменяет последнюю правку, останавливает запись или воспроизведение."
+            )
+            .setPositiveButton("Понятно", null)
+            .show()
     }
 
     private fun onTrackEffects(index: Int, fx: TrackEffects) {

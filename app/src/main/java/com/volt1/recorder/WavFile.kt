@@ -71,6 +71,16 @@ object WavFile {
         WavProcess.fade(channel, info.layout, sink, startFrame, endFrameExclusive, fadeIn)
     }
 
+    /** Selection replaced by silence (short ramps at its borders). */
+    fun silenceSelectionWorking(
+        context: Context,
+        info: WavInfo,
+        startFrame: Long,
+        endFrameExclusive: Long
+    ): Uri = writeWorking(context, info, "Volt1_Working_Silence_") { channel, sink ->
+        WavProcess.silence(channel, info.layout, sink, startFrame, endFrameExclusive)
+    }
+
     /** Whole file to -1 dBFS peak. */
     fun normalizeWorking(context: Context, info: WavInfo): Uri =
         writeWorking(context, info, "Volt1_Working_Norm_") { channel, sink ->

@@ -93,6 +93,9 @@ class MainActivity : Activity() {
     private lateinit var undoButton:
         Button
 
+    private lateinit var silenceButton:
+        Button
+
     private var detailGeneration =
         0
 
@@ -557,6 +560,13 @@ class MainActivity : Activity() {
             findViewById(
                 R.id.undo
             )
+
+        silenceButton =
+            findViewById(
+                R.id.silenceSelection
+            )
+
+        silenceButton.setOnClickListener { silenceSelection() }
 
         undoButton.setOnClickListener {
             if (!undoLastEdit()) {
@@ -1715,6 +1725,17 @@ class MainActivity : Activity() {
             WavFile.fadeSelectionWorking(this, info, start, end, fadeIn)
         }
 
+    private fun silenceSelection() =
+        rangeEdit(
+            emptyMessage = "Выделите участок",
+            busy = "Очищаю…",
+            done = "Участок очищен • не сохранено",
+            failed = "Ошибка обработки",
+            keepsLength = true
+        ) { info, start, end ->
+            WavFile.silenceSelectionWorking(this, info, start, end)
+        }
+
     private fun normalizeTrack() {
         val info =
             currentInfo ?: return
@@ -2152,6 +2173,9 @@ class MainActivity : Activity() {
             !recording &&
                 editHistory.isNotEmpty()
 
+        silenceButton.isEnabled =
+            hasRange
+
         saveAsButton.isEnabled =
             hasFile
 
@@ -2163,6 +2187,7 @@ class MainActivity : Activity() {
         applyEnabledAlpha(fadeOutButton)
         applyEnabledAlpha(normalizeButton)
         applyEnabledAlpha(undoButton)
+        applyEnabledAlpha(silenceButton)
         applyEnabledAlpha(saveAsButton)
     }
 
@@ -2397,6 +2422,7 @@ class MainActivity : Activity() {
             fadeOutButton.isEnabled = false
             normalizeButton.isEnabled = false
             undoButton.isEnabled = false
+            silenceButton.isEnabled = false
             saveAsButton.isEnabled = false
         } else {
             updateEditButtons(

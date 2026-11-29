@@ -37,7 +37,8 @@ object RecordingRecovery {
             if (RecorderService.active || name == RecorderService.currentFile) break
 
             when {
-                RecordingGuards.isWorkingName(name) -> {
+                RecordingGuards.isWorkingName(name) ||
+                    name.startsWith("Volt1_Mix_") -> {
                     if (runCatching { resolver.delete(uri, null, null) }.isSuccess) discarded++
                 }
 

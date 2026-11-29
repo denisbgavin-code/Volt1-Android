@@ -48,7 +48,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
                     android:fontFamily="monospace"
-                    android:text="v0.5.4"
+                    android:text="v0.6.0"
                     android:textColor="#5E6672"
                     android:textSize="10sp" />
 
@@ -207,7 +207,7 @@
                 android:paddingStart="2dp"
                 android:paddingEnd="2dp"
                 android:stateListAnimator="@null"
-                android:text="Открыть…"
+                android:text="Добавить…"
                 android:textAllCaps="false"
                 android:textColor="@color/tool_text"
                 android:autoSizeMaxTextSize="12sp"
@@ -216,6 +216,68 @@
                 android:maxLines="1"
                 android:textSize="12sp" />
             </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tracksTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="2dp"
+                android:layout_weight="1"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="0.1"
+                android:text="ДОРОЖКИ 0/4"
+                android:textColor="#5E6672"
+                android:textSize="9sp" />
+
+            <Button
+                android:id="@+id/newProject"
+                style="?android:attr/buttonBarButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:layout_marginStart="0dp"
+                android:background="@drawable/studio_button_tool"
+                android:enabled="false"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:stateListAnimator="@null"
+                android:text="Новый проект"
+                android:textAllCaps="false"
+                android:textColor="@color/tool_text"
+                android:textSize="11sp" />
+
+            <Button
+                android:id="@+id/mixdown"
+                style="?android:attr/buttonBarButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/studio_button_tool"
+                android:enabled="false"
+                android:minWidth="0dp"
+                android:minHeight="0dp"
+                android:paddingStart="10dp"
+                android:paddingEnd="10dp"
+                android:stateListAnimator="@null"
+                android:text="Свести в WAV"
+                android:textAllCaps="false"
+                android:textColor="@color/tool_text"
+                android:textSize="11sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/tracksContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
 
         <TextView
             android:layout_width="match_parent"

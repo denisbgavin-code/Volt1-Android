@@ -30,7 +30,8 @@ object RecordingGuards {
         displayName != null &&
             displayName.startsWith("Volt1_") &&
             displayName.endsWith("_24bit_48k.wav") &&
-            !displayName.startsWith("Volt1_Working_")
+            !displayName.startsWith("Volt1_Working_") &&
+            !displayName.startsWith("Volt1_Mix_")
 
     fun isWorkingName(displayName: String?): Boolean =
         displayName != null && displayName.startsWith("Volt1_Working_")

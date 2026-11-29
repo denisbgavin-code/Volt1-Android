@@ -52,6 +52,48 @@ object WavProcess {
         WavEdit.copyFrames(channel, layout, sink, end, layout.totalFrames)
     }
 
+    /** Edge ramp of [silence]: 5 ms, so the cut to silence does not click. */
+    const val SILENCE_RAMP_FRAMES = 240
+
+    /**
+     * Replaces frames [start, end) with silence. Inside the range the audio
+     * is ramped down over the first [SILENCE_RAMP_FRAMES] and back up over
+     * the last ones (half the range each when shorter), so the borders do
+     * not click; the middle is digital zero. Everything outside the range
+     * is bit-exact. Length is unchanged.
+     */
+    fun silence(
+        channel: FileChannel,
+        layout: WavLayout,
+        sink: PcmSink,
+        startFrame: Long,
+        endFrameExclusive: Long
+    ) {
+        WavEdit.validateEditable(layout)
+        val (start, end) = WavEdit.clampRange(layout.totalFrames, startFrame, endFrameExclusive)
+        val ramp = silenceRamp(end - start)
+
+        WavEdit.copyFrames(channel, layout, sink, 0L, start)
+        transform(channel, layout, sink, start, end) { frame, sample ->
+            (sample * silenceGain(frame - start, end - start, ramp)).toInt()
+        }
+        WavEdit.copyFrames(channel, layout, sink, end, layout.totalFrames)
+    }
+
+    /** Ramp length for a silenced range of [count] frames. */
+    fun silenceRamp(count: Long): Long = minOf(SILENCE_RAMP_FRAMES.toLong(), count / 2)
+
+    /** Gain at [index] of [count] silenced frames: 1 -> 0 ... 0 -> 1. */
+    fun silenceGain(index: Long, count: Long, ramp: Long): Double {
+        if (ramp <= 0L) return 0.0
+        val fromEnd = count - 1 - index
+        return when {
+            index < ramp -> 1.0 - (index + 1).toDouble() / (ramp + 1).toDouble()
+            fromEnd < ramp -> 1.0 - (fromEnd + 1).toDouble() / (ramp + 1).toDouble()
+            else -> 0.0
+        }
+    }
+
     /** Exact absolute peak of frames [start, end). */
     fun peak(channel: FileChannel, layout: WavLayout, startFrame: Long, endFrameExclusive: Long): Int {
         WavEdit.validateEditable(layout)

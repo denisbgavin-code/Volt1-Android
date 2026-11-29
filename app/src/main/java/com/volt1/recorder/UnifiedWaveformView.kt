@@ -570,6 +570,15 @@ class UnifiedWaveformView @JvmOverloads constructor(
         invalidate()
     }
 
+    /** Shows timeline [start, end], clamped to the allowed zoom range. */
+    fun setViewport(start: Float, end: Float) {
+        val span = (end - start).coerceIn(minVisibleSpan(), 1f)
+        val newStart = start.coerceIn(0f, 1f - span)
+        visibleStart = newStart
+        visibleEnd = newStart + span
+        viewportChanged()
+    }
+
     fun resetZoom() {
         visibleStart =
             0f
@@ -607,6 +616,9 @@ class UnifiedWaveformView @JvmOverloads constructor(
     fun setPlaybackPosition(
         fraction: Float
     ) {
+        val previous =
+            playbackPosition
+
         playbackPosition =
             fraction.coerceIn(
                 0f,
@@ -617,7 +629,13 @@ class UnifiedWaveformView @JvmOverloads constructor(
             mode ==
             Mode.EDIT
         ) {
-            keepPlayheadVisible()
+            // Small forward steps = running playback -> scroll along.
+            // Anything else (seek, edit, undo) only needs to be visible.
+            val span = visibleEnd - visibleStart
+            val delta = playbackPosition - previous
+            keepPlayheadVisible(
+                follow = delta > 0f && delta < span * 0.1f
+            )
         }
 
         invalidate()
@@ -1290,6 +1308,20 @@ class UnifiedWaveformView @JvmOverloads constructor(
                         if (
                             !pointerMoved
                         ) {
+                            // Tap outside the selected range drops the
+                            // selection; inside it only moves the playhead.
+                            if (
+                                SelectionMath.tapClearsSelection(
+                                    xToTimeline(x),
+                                    selectionStart,
+                                    selectionEnd
+                                )
+                            ) {
+                                selectionStart = 0f
+                                selectionEnd = 1f
+                                selectionChanged()
+                            }
+
                             movePlayheadTo(
                                 x
                             )
@@ -1510,45 +1542,48 @@ class UnifiedWaveformView @JvmOverloads constructor(
         viewportChanged()
     }
 
-    private fun keepPlayheadVisible() {
+    /**
+     * Zoomed in: the view scrolls continuously with the playhead, keeping
+     * it at [FOLLOW_AT] of the width once it gets there (no page jumps).
+     * A playhead outside the view (seek elsewhere) is centred.
+     */
+    private fun keepPlayheadVisible(follow: Boolean) {
         val span =
             visibleEnd -
                 visibleStart
 
-        if (
-            span >=
-            0.9999f
-        ) {
-            return
-        }
+        if (span >= 0.9999f) return
 
-        if (
-            playbackPosition <
-            visibleStart ||
-            playbackPosition >
-            visibleEnd
-        ) {
-            val newStart =
-                (
-                    playbackPosition -
-                        span /
-                        2f
-                    )
-                    .coerceIn(
-                        0f,
-                        1f -
-                            span
-                    )
+        val newStart =
+            when {
+                playbackPosition < visibleStart ||
+                    playbackPosition > visibleEnd ->
+                    playbackPosition - span / 2f
 
-            visibleStart =
-                newStart
+                follow &&
+                    playbackPosition > visibleStart + span * FOLLOW_AT ->
+                    playbackPosition - span * FOLLOW_AT
 
-            visibleEnd =
-                newStart +
-                    span
+                else ->
+                    return
+            }.coerceIn(0f, 1f - span)
 
-            onViewportChanged?.invoke(visibleStart, visibleEnd)
-        }
+        if (newStart == visibleStart) return
+
+        visibleStart =
+            newStart
+
+        visibleEnd =
+            newStart +
+                span
+
+        onViewportChanged?.invoke(visibleStart, visibleEnd)
+    }
+
+    /** True when loaded detail peaks already cover [start, end]. */
+    fun detailCovers(start: Float, end: Float): Boolean {
+        val detail = detailPeaks ?: return false
+        return detail.size > 1 && detailStart <= start && detailEnd >= end
     }
 
     private fun timelineToX(
@@ -1656,6 +1691,9 @@ class UnifiedWaveformView @JvmOverloads constructor(
 
         private const val MIN_VISIBLE_SPAN =
             0.015625f
+
+        /** Playhead position (fraction of width) the view follows at. */
+        private const val FOLLOW_AT = 0.5f
 
         private const val MIN_SELECTION_SPAN =
             0.0005f

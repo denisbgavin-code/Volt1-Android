@@ -176,7 +176,7 @@ class RecorderService : Service() {
                 MediaRecorder.AudioSource.VOICE_RECOGNITION
             }
 
-            status = "Инициализация USB PCM32 / 48 kHz…"
+            status = "Инициализация USB PCM32 / 48 кГц…"
 
             val audioRecord = AudioRecord.Builder()
                 .setContext(this)
@@ -235,7 +235,7 @@ class RecorderService : Service() {
             currentFile = writer.displayName
             recording = true
             status =
-                "REC • WAV PCM24/48 • Volt 1 CH1 • source ${sourceChannels}ch"
+                "Запись • WAV PCM24/48 • Volt 1 вход 1 • источник ${sourceChannels} кан."
             updateNotification(status)
 
             val applicationBuffer = ByteBuffer.allocateDirect(

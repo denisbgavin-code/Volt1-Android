@@ -20,6 +20,15 @@ object SelectionMath {
             .coerceIn(0L, totalFrames - 1L)
     }
 
+    /** A selection narrower than the whole track (0..1 means "none"). */
+    fun hasRange(selectionStart: Float, selectionEnd: Float): Boolean =
+        selectionEnd - selectionStart in 0.0005f..0.9995f
+
+    /** A tap at [position] outside an existing selection clears it. */
+    fun tapClearsSelection(position: Float, selectionStart: Float, selectionEnd: Float): Boolean =
+        hasRange(selectionStart, selectionEnd) &&
+            (position < selectionStart || position > selectionEnd)
+
     /** Non-empty [start, end) covering the selection fractions. */
     fun selectedFrames(
         totalFrames: Long,
@@ -67,4 +76,61 @@ object TimeFormat {
     /** Uses the device locale, as before (e.g. "-12,3 dBFS" in ru). */
     fun peakDb(db: Float, locale: Locale = Locale.getDefault()): String =
         String.format(locale, "%6.1f dBFS", db)
+}
+
+/** Where the view should be after an edit that changed the track length. */
+data class ViewRestore(
+    val visibleStart: Float,
+    val visibleEnd: Float,
+    val playback: Float
+)
+
+/**
+ * Android-free mapping of positions across length-changing edits, so the
+ * editor can stay at the same place and zoom after Cut / Crop.
+ */
+object EditMapping {
+
+    /** Frame of the old file -> frame of the file with [start, end) removed. */
+    fun afterDelete(frame: Long, start: Long, end: Long): Long = when {
+        frame < start -> frame
+        frame >= end -> frame - (end - start)
+        else -> start
+    }
+
+    /** Frame of the old file -> frame of the file that keeps only [start, end). */
+    fun afterCrop(frame: Long, start: Long, end: Long): Long =
+        (frame - start).coerceIn(0L, end - start)
+
+    /**
+     * Keeps the zoom (same number of frames on screen) and moves the window
+     * with the audio it showed. [playbackFrame] is already in new frames.
+     */
+    fun viewport(
+        oldTotal: Long,
+        newTotal: Long,
+        visibleStart: Float,
+        visibleEnd: Float,
+        playbackFrame: Long,
+        map: (Long) -> Long
+    ): ViewRestore {
+        require(oldTotal > 0L && newTotal > 0L)
+        val oldStart = (oldTotal.toDouble() * visibleStart).toLong()
+        val oldSpan = (oldTotal.toDouble() * (visibleEnd - visibleStart)).toLong().coerceAtLeast(1L)
+        val span = oldSpan.coerceAtMost(newTotal)
+        var start = map(oldStart.coerceIn(0L, oldTotal - 1L))
+
+        // Keep the edit point (new playhead) on screen.
+        if (playbackFrame < start || playbackFrame > start + span) {
+            start = playbackFrame - span / 2
+        }
+        start = start.coerceIn(0L, newTotal - span)
+
+        val n = newTotal.toDouble()
+        return ViewRestore(
+            visibleStart = (start / n).toFloat(),
+            visibleEnd = ((start + span) / n).toFloat().coerceAtMost(1f),
+            playback = (playbackFrame.coerceIn(0L, newTotal) / n).toFloat()
+        )
+    }
 }

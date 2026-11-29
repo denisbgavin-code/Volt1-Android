@@ -70,14 +70,16 @@ object Mixer {
         frames: Int,
         gainLeft: Float,
         gainRight: Float,
-        out: FloatArray
+        out: FloatArray,
+        outFrame: Int = 0
     ): Float {
         var peak = 0f
         val g = max(gainLeft, gainRight)
         for (i in 0 until frames) {
             val s = input[i]
-            out[2 * i] += s * gainLeft
-            out[2 * i + 1] += s * gainRight
+            val o = 2 * (outFrame + i)
+            out[o] += s * gainLeft
+            out[o + 1] += s * gainRight
             val m = abs(s * g)
             if (m > peak) peak = m
         }
@@ -117,4 +119,56 @@ object FaderMath {
 
     fun formatDb(db: Float): String =
         if (db <= Mixer.MIN_GAIN_DB) "−∞" else String.format(java.util.Locale.US, "%+.1f", db)
+}
+
+/** Where a block of the timeline meets a clip placed at [offset]. */
+data class Overlap(val destination: Int, val fileStart: Long, val count: Int) {
+    val isEmpty: Boolean get() = count <= 0
+}
+
+/** Android-free placement of clips (track files) on the project timeline. */
+object TimelineMath {
+
+    /**
+     * Block [position, position + frames) of the timeline against a clip of
+     * [length] frames starting at [offset]: where in the block it lands,
+     * from which file frame, how many frames.
+     */
+    fun overlap(position: Long, frames: Int, offset: Long, length: Long): Overlap {
+        val start = maxOf(position, offset)
+        val end = minOf(position + frames, offset + length)
+        if (end <= start) return Overlap(0, 0L, 0)
+        return Overlap((start - position).toInt(), start - offset, (end - start).toInt())
+    }
+
+    /** End of the project: the latest clip end. */
+    fun end(offsets: List<Long>, lengths: List<Long>): Long =
+        offsets.indices.maxOfOrNull { offsets[it] + lengths[it] } ?: 0L
+
+    /** Timeline range -> frames of a clip at [offset], clipped to the file. */
+    fun toClip(start: Long, end: Long, offset: Long, length: Long): Pair<Long, Long>? {
+        val s = (start - offset).coerceIn(0L, length)
+        val e = (end - offset).coerceIn(0L, length)
+        return if (e > s) s to e else null
+    }
+
+    /**
+     * Snaps a dragged clip start to the closest target (another clip's
+     * start or end, or 0) when its start or end lies within [tolerance];
+     * never before 0.
+     */
+    fun snap(candidate: Long, length: Long, targets: List<Long>, tolerance: Long): Long {
+        var best = candidate
+        var bestDistance = tolerance + 1
+        for (t in targets + 0L) {
+            for (edge in longArrayOf(0L, length)) {
+                val d = kotlin.math.abs(candidate + edge - t)
+                if (d <= tolerance && d < bestDistance) {
+                    bestDistance = d
+                    best = t - edge
+                }
+            }
+        }
+        return best.coerceAtLeast(0L)
+    }
 }

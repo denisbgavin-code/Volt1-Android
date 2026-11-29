@@ -6,7 +6,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** One input of a mixdown: an open mono PCM24/48 file and its layout. */
-class MixSource(val channel: FileChannel, val layout: WavLayout)
+class MixSource(val channel: FileChannel, val layout: WavLayout, val offset: Long = 0L)
 
 /** Result of a mixdown. */
 data class MixStats(val frames: Long, val clippedSamples: Long, val peak: Float)
@@ -30,7 +30,7 @@ object MixRenderer {
 
         val total = sources.indices
             .filter { gains.left[it] != 0f || gains.right[it] != 0f }
-            .maxOfOrNull { sources[it].layout.totalFrames } ?: 0L
+            .maxOfOrNull { sources[it].offset + sources[it].layout.totalFrames } ?: 0L
         if (total <= 0L) error("Нет звучащих дорожек для сведения")
 
         val bytes = ByteArray(BLOCK_FRAMES * 3)
@@ -51,12 +51,12 @@ object MixRenderer {
                 val gl = gains.left[i]
                 val gr = gains.right[i]
                 if (gl == 0f && gr == 0f) return@forEachIndexed
-                val available = min(frames.toLong(), src.layout.totalFrames - position).toInt()
-                if (available <= 0) return@forEachIndexed
-                readFullyAt(src.channel, ByteBuffer.wrap(bytes, 0, available * 3), src.layout.frameOffset(position))
-                Mixer.decodeToFloat(bytes, available, samples)
-                processor?.process(i, samples, available)
-                Mixer.accumulate(samples, available, gl, gr, mix)
+                val o = TimelineMath.overlap(position, frames, src.offset, src.layout.totalFrames)
+                if (o.isEmpty) return@forEachIndexed
+                readFullyAt(src.channel, ByteBuffer.wrap(bytes, 0, o.count * 3), src.layout.frameOffset(o.fileStart))
+                Mixer.decodeToFloat(bytes, o.count, samples)
+                processor?.process(i, samples, o.count)
+                Mixer.accumulate(samples, o.count, gl, gr, mix, o.destination)
             }
             processor?.processMaster(mix, frames)
 

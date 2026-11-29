@@ -117,6 +117,8 @@ class MainActivity : Activity() {
         var fx: TrackEffects = TrackEffects(),
         var info: WavInfo? = null,
         var peaks: FloatArray? = null,
+        /** Clip position on the timeline (frames). */
+        var offset: Long = 0L,
         var dirty: Boolean = false,
         var isWorking: Boolean = false
     )
@@ -759,6 +761,7 @@ class MainActivity : Activity() {
         waveformView.onLaneSelected = { activateTrack(it) }
         waveformView.onLaneMixChanged = { index, mix -> onTrackMix(index, mix) }
         waveformView.onLaneMenu = { onTrackMenu(it) }
+        waveformView.onLaneMoved = { index, offset -> onTrackMoved(index, offset) }
 
         refreshTracks()
         restoreProject()
@@ -1617,6 +1620,7 @@ class MainActivity : Activity() {
         player.play(
             context = this,
             sources = playing.map { it.info!! },
+            offsets = playing.map { it.offset },
             mixGains = Mixer.gains(playing.map { it.mix }),
             startFrame =
                 cursorFrame,
@@ -1840,11 +1844,16 @@ class MainActivity : Activity() {
             currentInfo ?: return
 
         if (
-            SelectionMath.cursorFrame(timelineFrames(), selectionStart) >=
-            info.totalFrames
+            SelectionMath.hasRange(selectionStart, selectionEnd) &&
+            TimelineMath.toClip(
+                SelectionMath.selectedFrames(timelineFrames(), selectionStart, selectionEnd).first,
+                SelectionMath.selectedFrames(timelineFrames(), selectionStart, selectionEnd).second,
+                activeOffset(),
+                info.totalFrames
+            ) == null
         ) {
             showMessage(
-                "Выделение за концом этой дорожки"
+                "Выделение не задевает файл этой дорожки"
             )
 
             return
@@ -1875,17 +1884,20 @@ class MainActivity : Activity() {
 
         val viewAfter: ((WavInfo) -> ViewRestore)? =
             frameMap?.let { makeMap ->
-                val map = makeMap(start, end)
-                val playhead = playheadAfter?.invoke(start, end) ?: map(start)
+                val clipMap = makeMap(start, end)
+                val offset = activeOffset()
+                // Map in timeline frames; the clip keeps its position.
+                val map = { f: Long -> if (f < offset) f else offset + clipMap(f - offset) }
+                val playhead = offset + (playheadAfter?.invoke(start, end) ?: clipMap(start))
                 val oldTotal = timelineFrames()
                 val activeId = tracks.getOrNull(activeIndex)?.id
                 ({ newInfo: WavInfo ->
                     val others = tracks
                         .filter { it.id != activeId }
-                        .maxOfOrNull { it.info?.totalFrames ?: 0L } ?: 0L
+                        .maxOfOrNull { it.offset + (it.info?.totalFrames ?: 0L) } ?: 0L
                     EditMapping.viewport(
                         oldTotal = oldTotal,
-                        newTotal = maxOf(others, newInfo.totalFrames),
+                        newTotal = maxOf(others, offset + newInfo.totalFrames),
                         visibleStart = visibleStart,
                         visibleEnd = visibleEnd,
                         playbackFrame = playhead,
@@ -2378,6 +2390,21 @@ class MainActivity : Activity() {
             .show()
     }
 
+    /** A clip was dragged to a new timeline position. */
+    private fun onTrackMoved(index: Int, offset: Long) {
+        val track = tracks.getOrNull(index) ?: return
+        if (track.offset == offset) return
+        player.stop()
+        playbackActive = false
+        track.offset = offset.coerceAtLeast(0L)
+        // The view keeps selection, playhead and zoom at the same time in
+        // seconds if the project length changes (and reports them back).
+        pushLanes()
+        saveProject()
+        statusView.text = "Дорожка ${index + 1}: начало " +
+            TimeFormat.duration(track.offset * 1000L / 48_000L)
+    }
+
     private fun onTrackEffects(index: Int, fx: TrackEffects) {
         val track = tracks.getOrNull(index) ?: return
         track.fx = fx
@@ -2461,7 +2488,7 @@ class MainActivity : Activity() {
                 try {
                     val inputs = pfds.map { java.io.FileInputStream(it.fileDescriptor) }
                     val stats = MixRenderer.render(
-                        inputs.mapIndexed { i, input -> MixSource(input.channel, sources[i].info!!.layout) },
+                        inputs.mapIndexed { i, input -> MixSource(input.channel, sources[i].info!!.layout, sources[i].offset) },
                         gains,
                         writer,
                         EffectsProcessor(sources.map { it.fx })
@@ -2491,7 +2518,7 @@ class MainActivity : Activity() {
 
     private fun saveProject() {
         val spec = ProjectSpec(
-            tracks.map { TrackSpec(it.baseUri.toString(), it.name, it.mix, it.fx) },
+            tracks.map { TrackSpec(it.baseUri.toString(), it.name, it.mix, it.fx, it.offset) },
             activeIndex
         )
         runCatching { projectFile().writeText(spec.encode()) }
@@ -2512,7 +2539,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (tracks.isNotEmpty() || RecorderService.active) return@runOnUiThread
                 loaded.forEach { (t, info, peaks) ->
-                    tracks += Track(nextTrackId++, info.uri, info.uri, t.name, t.mix, t.fx, info, peaks)
+                    tracks += Track(nextTrackId++, info.uri, info.uri, t.name, t.mix, t.fx, info, peaks, t.offsetFrames)
                 }
                 activeIndex = spec.active.coerceIn(0, (tracks.size - 1).coerceAtLeast(0))
                 if (loaded.size < spec.tracks.size) {
@@ -2533,17 +2560,21 @@ class MainActivity : Activity() {
             selectionStart,
             selectionEnd
         )
-        val start = s.coerceAtMost(info.totalFrames - 1L)
-        val end = e.coerceIn(start + 1L, info.totalFrames)
-        return start to end
+        // Timeline -> frames of the active file (it may be moved).
+        val clip = TimelineMath.toClip(s, e, activeOffset(), info.totalFrames)
+            ?: return 0L to 1L.coerceAtMost(info.totalFrames)
+        return clip
     }
 
     /** Frames of the longest track: the shared timeline. */
     private fun timelineFrames(): Long {
-        val active = currentInfo?.totalFrames ?: 0L
-        val others = tracks.maxOfOrNull { it.info?.totalFrames ?: 0L } ?: 0L
+        val activeOffset = tracks.getOrNull(activeIndex)?.offset ?: 0L
+        val active = activeOffset + (currentInfo?.totalFrames ?: 0L)
+        val others = tracks.maxOfOrNull { it.offset + (it.info?.totalFrames ?: 0L) } ?: 0L
         return maxOf(active, others, 1L)
     }
+
+    private fun activeOffset(): Long = tracks.getOrNull(activeIndex)?.offset ?: 0L
 
     /** Pushes all tracks to the lanes view. */
     private fun pushLanes(resetViewport: Boolean = false) {
@@ -2559,6 +2590,7 @@ class MainActivity : Activity() {
                     name = it.name,
                     peaks = it.peaks ?: FloatArray(0),
                     frames = it.info?.totalFrames ?: 0L,
+                    offset = it.offset,
                     mix = it.mix,
                     effects = it.fx.anyEnabled,
                     dirty = it.dirty
@@ -2768,15 +2800,22 @@ class MainActivity : Activity() {
         val total =
             timelineFrames()
 
-        val startFrame =
-            SelectionMath.cursorFrame(total, windowStart)
+        val offset =
+            activeOffset()
 
-        if (startFrame >= info.totalFrames) return
+        val clip =
+            TimelineMath.toClip(
+                SelectionMath.cursorFrame(total, windowStart),
+                kotlin.math.ceil(total.toDouble() * windowEnd.toDouble()).toLong(),
+                offset,
+                info.totalFrames
+            ) ?: return
+
+        val startFrame =
+            clip.first
 
         val endFrame =
-            kotlin.math.ceil(total.toDouble() * windowEnd.toDouble())
-                .toLong()
-                .coerceIn(startFrame + 1L, info.totalFrames)
+            clip.second
 
         // ~2 points per pixel across the whole loaded window.
         val points =
@@ -2806,8 +2845,8 @@ class MainActivity : Activity() {
                     currentInfo == info
                 ) {
                     waveformView.setDetail(
-                        startFrame.toFloat() / total,
-                        endFrame.toFloat() / total,
+                        (offset + startFrame).toFloat() / total,
+                        (offset + endFrame).toFloat() / total,
                         peaks
                     )
                 }

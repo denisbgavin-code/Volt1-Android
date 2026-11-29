@@ -40,6 +40,7 @@ class MultitrackView @JvmOverloads constructor(
         val name: String,
         val peaks: FloatArray,
         val frames: Long,
+        val offset: Long,
         val mix: TrackMix,
         val effects: Boolean,
         val dirty: Boolean
@@ -49,7 +50,7 @@ class MultitrackView @JvmOverloads constructor(
 
     private enum class Gesture {
         NONE, POSSIBLE_TAP, START_HANDLE, END_HANDLE, PAN, SCROLL, RANGE_CREATE,
-        RESIZE, FADER, STRIP_TAP
+        RESIZE, FADER, STRIP_TAP, MOVE_CLIP
     }
 
     private val dp = resources.displayMetrics.density
@@ -95,6 +96,13 @@ class MultitrackView @JvmOverloads constructor(
     private val dbBubble = fill(Color.argb(220, 11, 13, 16))
     private val dbText = text(Color.rgb(244, 247, 250), 11f)
     private val grip = stroke(Color.rgb(90, 100, 114), 2f)
+    private val clipBody = fill(Color.rgb(21, 26, 31))
+    private val clipBodyActive = fill(Color.rgb(20, 31, 28))
+    private val clipHeader = fill(Color.rgb(36, 43, 52))
+    private val clipHeaderActive = fill(Color.rgb(30, 60, 49))
+    private val clipHeaderMoving = fill(Color.rgb(70, 110, 92))
+    private val clipEdge = stroke(Color.rgb(70, 80, 92), 1f)
+    private val clipHeaderHeight = dp(16f)
 
     private fun fill(c: Int) = Paint().apply { color = c; style = Paint.Style.FILL }
     private fun stroke(c: Int, w: Float) = Paint().apply { color = c; style = Paint.Style.STROKE; strokeWidth = dp(w) }
@@ -146,6 +154,9 @@ class MultitrackView @JvmOverloads constructor(
     var onLaneMixChanged: ((Int, TrackMix) -> Unit)? = null
     var onLaneMenu: ((Int) -> Unit)? = null
 
+    /** A clip was dragged to a new start (frames on the timeline). */
+    var onLaneMoved: ((Int, Long) -> Unit)? = null
+
     // ---- public API -----------------------------------------------------------
 
     fun showIdle() {
@@ -176,6 +187,7 @@ class MultitrackView @JvmOverloads constructor(
      */
     fun setLanes(newLanes: List<Lane>, activeIndex: Int, timeline: Long, resetViewport: Boolean) {
         cancelHoldTimer()
+        val oldTimeline = totalFrames
         val timelineChanged = timeline != totalFrames
         mode = if (newLanes.isEmpty()) Mode.EMPTY else Mode.EDIT
         lanes = newLanes
@@ -194,8 +206,33 @@ class MultitrackView @JvmOverloads constructor(
             onPlayheadChanged?.invoke(playbackPosition)
         } else if (timelineChanged) {
             detailPeaks = null
+            if (oldTimeline > 0L && totalFrames > 0L) rescale(oldTimeline.toDouble() / totalFrames)
         }
         invalidate()
+    }
+
+    /**
+     * The project got longer/shorter: keep selection, playhead and the
+     * visible window at the same time in seconds.
+     */
+    private fun rescale(ratio: Double) {
+        fun f(v: Float) = (v * ratio).toFloat().coerceIn(0f, 1f)
+        val hadSelection = SelectionMath.hasRange(selectionStart, selectionEnd)
+        val span = ((visibleEnd - visibleStart) * ratio).toFloat().coerceIn(minVisibleSpan(), 1f)
+        val start = f(visibleStart).coerceIn(0f, 1f - span)
+        val fullView = visibleStart == 0f && visibleEnd >= 0.9999f
+        if (fullView) {
+            visibleStart = 0f; visibleEnd = 1f
+        } else {
+            visibleStart = start; visibleEnd = start + span
+        }
+        if (hadSelection) {
+            selectionStart = f(selectionStart); selectionEnd = f(selectionEnd)
+            onSelectionChanged?.invoke(selectionStart, selectionEnd)
+        }
+        playbackPosition = f(playbackPosition)
+        onPlayheadChanged?.invoke(playbackPosition)
+        onViewportChanged?.invoke(visibleStart, visibleEnd)
     }
 
     fun setActiveLane(index: Int) {
@@ -435,20 +472,33 @@ class MultitrackView @JvmOverloads constructor(
         val centerY = top + lh / 2f
         canvas.drawLine(left, centerY, w, centerY, center)
 
-        // the track ends at frames / timeline on the shared axis
-        val domainEnd = if (totalFrames > 0) (lane.frames.toDouble() / totalFrames).toFloat() else 1f
-        val useDetail = isActive && detailCovers(visibleStart, visibleEnd)
+        // the clip sits at [offset, offset + frames] on the shared axis
+        val offset = clipOffset(index, lane)
+        val clipStart = if (totalFrames > 0) (offset.toDouble() / totalFrames).toFloat() else 0f
+        val clipEnd = if (totalFrames > 0) ((offset + lane.frames).toDouble() / totalFrames).toFloat() else 1f
+        val moving = gesture == Gesture.MOVE_CLIP && dragLane == index
+        val useDetail = isActive && !moving && detailCovers(visibleStart, visibleEnd)
         val peaks = if (useDetail) detailPeaks!! else lane.peaks
-        val dStart = if (useDetail) detailStart else 0f
-        val dEnd = if (useDetail) detailEnd else domainEnd
+        val dStart = if (useDetail) detailStart else clipStart
+        val dEnd = if (useDetail) detailEnd else clipEnd
+
+        // clip body + header (drag the header to move the file in time)
+        val cx0 = timelineToX(clipStart).coerceAtLeast(left)
+        val cx1 = timelineToX(clipEnd).coerceAtMost(w)
+        if (cx1 > cx0) {
+            canvas.drawRect(cx0, top, cx1, bottom, if (isActive) clipBodyActive else clipBody)
+            canvas.drawRect(cx0, top, cx1, top + clipHeaderHeight, if (moving) clipHeaderMoving else if (isActive) clipHeaderActive else clipHeader)
+            canvas.drawLine(cx0, top, cx0, bottom, clipEdge)
+            canvas.drawLine(cx1, top, cx1, bottom, clipEdge)
+        }
 
         val selS = if (isActive) selectionStart else 2f
         val selE = if (isActive) selectionEnd else -1f
         val columns = WaveformMath.editColumns(
             peaks, visibleStart, visibleEnd, selS, selE, tw, columnsA, columnsB, dStart, dEnd
         )
-        val half = (lh - dp(14f)) * 0.42f
-        val waveCenter = top + dp(7f) + (lh - dp(7f)) / 2f
+        val half = (lh - clipHeaderHeight) * 0.42f
+        val waveCenter = top + clipHeaderHeight + (lh - clipHeaderHeight) / 2f
         canvas.save()
         canvas.translate(left, 0f)
         val muted = !audible.getOrElse(index) { true }
@@ -472,12 +522,20 @@ class MultitrackView @JvmOverloads constructor(
             }
         }
 
-        // title
+        // title in the clip header (or at the lane start if scrolled away)
         val title = "${index + 1}  ${lane.name}" + (if (lane.dirty) " •" else "") + (if (lane.effects) "  FX" else "")
+        val tx = max(left, cx0) + dp(6f)
         canvas.drawText(
-            ellipsize(title, laneTitle, tw - dp(8f)), left + dp(6f), top + dp(12f),
+            ellipsize(title, laneTitle, max(dp(40f), (if (cx1 > cx0) cx1 else w) - tx - dp(4f))), tx, top + dp(12f),
             if (isActive) laneTitleActive else laneTitle
         )
+        if (moving) {
+            val label = "▸ " + TimeFormat.duration(offset * 1000L / 48_000L)
+            val lw = dbText.measureText(label)
+            val bx = (cx0 + dp(6f)).coerceIn(left + dp(2f), w - lw - dp(14f))
+            canvas.drawRoundRect(bx, top + clipHeaderHeight + dp(4f), bx + lw + dp(12f), top + clipHeaderHeight + dp(24f), dp(6f), dp(6f), dbBubble)
+            canvas.drawText(label, bx + dp(6f), top + clipHeaderHeight + dp(18f), dbText)
+        }
 
         // separator + resize grip
         canvas.drawLine(0f, bottom, w, bottom, separator)
@@ -606,6 +664,12 @@ class MultitrackView @JvmOverloads constructor(
     private var longPressArmed = false
     private var lastFaderTap = 0L
     private var lastFaderLane = -1
+    private var moveStartOffset = 0L
+    private var moveOffset = 0L
+
+    /** Offset to draw: the live value while this clip is being dragged. */
+    private fun clipOffset(index: Int, lane: Lane): Long =
+        if (gesture == Gesture.MOVE_CLIP && dragLane == index) moveOffset else lane.offset
 
     private val longPress = Runnable {
         if (!longPressArmed) return@Runnable
@@ -721,6 +785,15 @@ class MultitrackView @JvmOverloads constructor(
                         }
                     }
                     Gesture.FADER -> applyFader(y)
+                    Gesture.MOVE_CLIP -> if (moved) {
+                        val framesPerPx = (visibleEnd - visibleStart) * totalFrames / timelineWidth()
+                        val raw = moveStartOffset + ((x - downX) * framesPerPx).toLong()
+                        val lane = lanes[dragLane]
+                        val targets = lanes.filterIndexed { i, _ -> i != dragLane }
+                            .flatMap { listOf(it.offset, it.offset + it.frames) }
+                        moveOffset = TimelineMath.snap(raw, lane.frames, targets, (SNAP_PX * dp * framesPerPx).toLong())
+                        invalidate()
+                    }
                     Gesture.POSSIBLE_TAP -> if (moved) {
                         cancelHoldTimer()
                         gesture = if (abs(x - downX) >= abs(y - downY)) Gesture.PAN else Gesture.SCROLL
@@ -745,6 +818,15 @@ class MultitrackView @JvmOverloads constructor(
                     Gesture.POSSIBLE_TAP -> if (!moved) tapTimeline(event.x)
                     Gesture.STRIP_TAP -> if (!moved) tapStrip(event.x, event.y)
                     Gesture.RANGE_CREATE -> updateRange(event.x)
+                    Gesture.MOVE_CLIP -> {
+                        val index = dragLane
+                        gesture = Gesture.NONE
+                        if (moved && moveOffset != moveStartOffset) {
+                            onLaneMoved?.invoke(index, moveOffset)
+                        } else if (!moved) {
+                            tapTimeline(event.x)
+                        }
+                    }
                     else -> Unit
                 }
                 val wasFader = gesture == Gesture.FADER
@@ -801,6 +883,16 @@ class MultitrackView @JvmOverloads constructor(
         if (dragLane == active && SelectionMath.hasRange(selectionStart, selectionEnd)) {
             if (abs(x - timelineToX(selectionStart)) <= handleHit) return Gesture.START_HANDLE
             if (abs(x - timelineToX(selectionEnd)) <= handleHit) return Gesture.END_HANDLE
+        }
+        val lane = lanes[dragLane]
+        if (y <= top + clipHeaderHeight + dp(4f) && totalFrames > 0) {
+            val cs = timelineToX((lane.offset.toDouble() / totalFrames).toFloat())
+            val ce = timelineToX(((lane.offset + lane.frames).toDouble() / totalFrames).toFloat())
+            if (x >= cs && x <= ce) {
+                moveStartOffset = lane.offset
+                moveOffset = lane.offset
+                return Gesture.MOVE_CLIP
+            }
         }
         return Gesture.POSSIBLE_TAP
     }
@@ -902,5 +994,6 @@ class MultitrackView @JvmOverloads constructor(
         const val MIN_VISIBLE_FRAMES = 240
         private const val MIN_SELECTION_SPAN = 0.0005f
         private const val FOLLOW_AT = 0.5f
+        private const val SNAP_PX = 12f
     }
 }

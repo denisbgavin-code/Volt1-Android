@@ -5,7 +5,9 @@ data class TrackSpec(
     val baseUri: String,
     val name: String,
     val mix: TrackMix = TrackMix(),
-    val fx: TrackEffects = TrackEffects()
+    val fx: TrackEffects = TrackEffects(),
+    /** Position of the clip on the timeline, in frames. */
+    val offsetFrames: Long = 0L
 )
 
 /** Persisted project: up to [Mixer.MAX_TRACKS] tracks and the active one. */
@@ -25,12 +27,16 @@ data class ProjectSpec(
             append(t.mix.pan).append('\t')
             append(if (t.mix.mute) 1 else 0).append('\t')
             append(if (t.mix.solo) 1 else 0).append('\t')
-            append(t.fx.encode()).append('\n')
+            append(t.fx.encode()).append('\t')
+            append(t.offsetFrames).append('\n')
         }
     }
 
     companion object {
         val EMPTY = ProjectSpec(emptyList(), 0)
+
+        /** 24 hours at 48 kHz: guards against corrupt values. */
+        const val MAX_OFFSET_FRAMES = 48_000L * 86_400L
 
         /** Returns [EMPTY] for anything it cannot read. */
         fun decode(text: String?): ProjectSpec {
@@ -56,7 +62,9 @@ data class ProjectSpec(
                                 solo = f[5] == "1"
                             ),
                             // Older project files have no effects field.
-                            fx = TrackEffects.decode(f.getOrNull(6))
+                            fx = TrackEffects.decode(f.getOrNull(6)),
+                            offsetFrames = (f.getOrNull(7)?.toLongOrNull() ?: 0L)
+                                .coerceIn(0L, MAX_OFFSET_FRAMES)
                         )
                     }
                 }

@@ -105,7 +105,44 @@ class MainActivity : Activity() {
         }
 
     private val player =
-        Pcm24Player()
+        MixPlayer()
+
+    /** One track of the project; the active one mirrors currentInfo etc. */
+    private class Track(
+        val id: Int,
+        var baseUri: Uri,
+        var uri: Uri,
+        var name: String,
+        var mix: TrackMix = TrackMix(),
+        var info: WavInfo? = null,
+        var dirty: Boolean = false,
+        var isWorking: Boolean = false
+    )
+
+    private val tracks =
+        mutableListOf<Track>()
+
+    private var activeIndex =
+        0
+
+    private var nextTrackId =
+        1
+
+    /** Track ids in the order of the sources of the running playback. */
+    private var playingTrackIds: List<Int> =
+        emptyList()
+
+    private lateinit var trackPanel:
+        TrackPanel
+
+    private lateinit var tracksTitle:
+        TextView
+
+    private lateinit var mixdownButton:
+        Button
+
+    private lateinit var newProjectButton:
+        Button
 
     private val meterBallistics =
         LevelMeter.Ballistics()
@@ -200,10 +237,9 @@ class MainActivity : Activity() {
                     player.stop()
                     playbackActive = false
                     playbackPosition = 0f
-                    clearEditingSession()
+                    // The project stays; the new take becomes a new track.
+                    syncActiveTrack()
                     currentInfo = null
-                    sessionDisplayName = null
-                    editDirty = false
                     selectionStart = 0f
                     selectionEnd = 1f
 
@@ -232,22 +268,11 @@ class MainActivity : Activity() {
                     when {
                         savedUri.isNotBlank() &&
                             finishedName.isNotBlank() -> {
-                            player.stop()
-                            playbackActive = false
-                            playbackPosition = 0f
-                            clearEditingSession()
-                            sessionDisplayName =
+                            addTrack(
+                                Uri.parse(
+                                    savedUri
+                                ),
                                 finishedName
-                            editDirty =
-                                false
-
-                            loadRecording(
-                                uri =
-                                    Uri.parse(
-                                        savedUri
-                                    ),
-                                displayName =
-                                    finishedName
                             )
                         }
 
@@ -258,6 +283,7 @@ class MainActivity : Activity() {
                             showMessage(
                                 RecorderService.status
                             )
+                            reloadActiveTrack()
                         }
 
                         finishedName.isNotBlank() -> {
@@ -427,6 +453,18 @@ class MainActivity : Activity() {
                     recording
 
                 updateBackCallback()
+
+                if (!playbackActive) {
+                    updateTrackLevels()
+                }
+
+                if (
+                    ::mixdownButton.isInitialized &&
+                    mixdownButton.isEnabled ==
+                    RecorderService.recording
+                ) {
+                    refreshTracks()
+                }
 
                 handler.postDelayed(
                     this,
@@ -699,6 +737,35 @@ class MainActivity : Activity() {
         waveformView.showIdle()
         refreshVolt()
         recoverInterruptedRecordings()
+
+        tracksTitle =
+            findViewById(
+                R.id.tracksTitle
+            )
+
+        mixdownButton =
+            findViewById(
+                R.id.mixdown
+            )
+
+        newProjectButton =
+            findViewById(
+                R.id.newProject
+            )
+
+        mixdownButton.setOnClickListener { mixdown() }
+        newProjectButton.setOnClickListener { confirmNewProject() }
+
+        trackPanel =
+            TrackPanel(
+                container = findViewById(R.id.tracksContainer),
+                onSelect = { activateTrack(it) },
+                onMixChanged = { index, mix -> onTrackMix(index, mix) },
+                onMenu = { onTrackMenu(it) }
+            )
+
+        refreshTracks()
+        restoreProject()
     }
 
     /** Publishes recordings cut off by a crash/reboot (see RecordingRecovery). */
@@ -860,6 +927,7 @@ class MainActivity : Activity() {
 
     override fun onDestroy() {
         player.stop()
+        saveProject()
         clearEditingSession()
 
         if (
@@ -1004,13 +1072,21 @@ class MainActivity : Activity() {
             return
         }
 
+        if (
+            tracks.size >=
+            Mixer.MAX_TRACKS
+        ) {
+            showMessage(
+                "Уже ${Mixer.MAX_TRACKS} дорожки — удалите одну, чтобы записать новую"
+            )
+
+            return
+        }
+
         player.stop()
         playbackActive = false
         playbackPosition = 0f
-        clearEditingSession()
-        currentInfo = null
-        sessionDisplayName = null
-        editDirty = false
+        syncActiveTrack()
 
         statusView.text =
             "Проверка тракта Volt 1…"
@@ -1109,26 +1185,11 @@ class MainActivity : Activity() {
                     }
                 }
 
-                player.stop()
-                playbackActive = false
-                playbackPosition = 0f
-                clearEditingSession()
-
-                val displayName =
+                addTrack(
+                    uri,
                     resolveDisplayName(
                         uri
                     )
-
-                sessionDisplayName =
-                    displayName
-
-                editDirty =
-                    false
-
-                loadRecording(
-                    uri = uri,
-                    displayName =
-                        displayName
                 )
             }
 
@@ -1152,22 +1213,17 @@ class MainActivity : Activity() {
                 RecordingsActivity.EXTRA_DELETED
             ).orEmpty()
 
-        if (
-            info != null &&
-            info.uri.toString() in deleted
-        ) {
-            player.stop()
-            playbackActive = false
-            playbackPosition = 0f
-            clearEditingSession()
-            currentInfo = null
-            sessionDisplayName = null
-            editDirty = false
-            waveformView.showIdle()
-            updateEditButtons(
-                RecorderService.recording
-            )
-        }
+        // Tracks whose file was deleted leave the project.
+        tracks
+            .withIndex()
+            .filter { (_, t) ->
+                t.baseUri.toString() in deleted ||
+                    t.uri.toString() in deleted ||
+                    (info != null && t.uri == info.uri && info.uri.toString() in deleted)
+            }
+            .map { it.index }
+            .sortedDescending()
+            .forEach { removeTrack(it) }
 
         data.getStringArrayListExtra(
             RecordingsActivity.EXTRA_RENAMED
@@ -1185,7 +1241,13 @@ class MainActivity : Activity() {
                 sessionDisplayName =
                     name
             }
+
+            tracks
+                .filter { it.baseUri.toString() == uri }
+                .forEach { it.name = name }
         }
+
+        refreshTracks()
 
         val uri =
             data.data ?: return
@@ -1195,19 +1257,9 @@ class MainActivity : Activity() {
                 RecordingsActivity.EXTRA_DISPLAY_NAME
             ) ?: resolveDisplayName(uri)
 
-        player.stop()
-        playbackActive = false
-        playbackPosition = 0f
-        clearEditingSession()
-        sessionDisplayName =
+        addTrack(
+            uri,
             displayName
-        editDirty =
-            false
-
-        loadRecording(
-            uri = uri,
-            displayName =
-                displayName
         )
     }
 
@@ -1266,16 +1318,7 @@ class MainActivity : Activity() {
             }
 
             runOnUiThread {
-                player.stop()
-                playbackActive = false
-                playbackPosition = 0f
-                clearEditingSession()
-                sessionDisplayName =
-                    displayName
-                editDirty =
-                    false
-
-                loadRecording(
+                addTrack(
                     uri,
                     displayName
                 )
@@ -1383,6 +1426,15 @@ class MainActivity : Activity() {
 
                     currentInfo =
                         info
+
+                    tracks.getOrNull(activeIndex)?.let { track ->
+                        track.uri = info.uri
+                        track.info = info
+                        track.name = sessionDisplayName ?: info.displayName
+                        track.dirty = editDirty
+                        track.isWorking = workingUri == info.uri
+                    }
+                    refreshTracks()
 
                     val targetSelectionStart =
                         restoreState
@@ -1558,9 +1610,19 @@ class MainActivity : Activity() {
 
         startPlayheadAnimation()
 
+        // All tracks play together; the range follows the edited track.
+        syncActiveTrack()
+
+        val playing =
+            tracks.filter { it.info != null }
+
+        playingTrackIds =
+            playing.map { it.id }
+
         player.play(
             context = this,
-            info = info,
+            sources = playing.map { it.info!! },
+            mixGains = Mixer.gains(playing.map { it.mix }),
             startFrame =
                 cursorFrame,
             endFrameExclusive =
@@ -1648,6 +1710,8 @@ class MainActivity : Activity() {
                     )
                 )
 
+                updateTrackLevels()
+
                 android.view.Choreographer
                     .getInstance()
                     .postFrameCallback(
@@ -1655,6 +1719,21 @@ class MainActivity : Activity() {
                     )
             }
         }
+
+    /** Post-fader levels of the playing tracks, mapped to their rows. */
+    private fun updateTrackLevels() {
+        if (!::trackPanel.isInitialized) return
+        val levels = FloatArray(tracks.size)
+        if (playbackActive) {
+            playingTrackIds.forEachIndexed { source, id ->
+                val row = tracks.indexOfFirst { it.id == id }
+                if (row >= 0 && source < player.meters.size) {
+                    levels[row] = player.meters[source].drainPeak()
+                }
+            }
+        }
+        trackPanel.setLevels(android.os.SystemClock.uptimeMillis(), levels)
+    }
 
     private fun startPlayheadAnimation() {
         if (playheadAnimating) return
@@ -1929,6 +2008,12 @@ class MainActivity : Activity() {
                     Intent.EXTRA_TITLE,
                     "${baseName}_edit.wav"
                 )
+
+                addFlags(
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                        Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                )
             }
 
         startActivityForResult(
@@ -1965,12 +2050,28 @@ class MainActivity : Activity() {
                         destinationUri
                     )
 
+                runCatching {
+                    contentResolver.takePersistableUriPermission(
+                        destinationUri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    )
+                }
+
                 runOnUiThread {
                     editDirty =
                         false
 
                     sessionDisplayName =
                         savedName
+
+                    // The project now refers to the saved file.
+                    tracks.getOrNull(activeIndex)?.let {
+                        it.baseUri = destinationUri
+                        it.name = savedName
+                        it.dirty = false
+                    }
+                    saveProject()
+                    refreshTracks()
 
                     setEditingBusy(
                         false,
@@ -2025,6 +2126,7 @@ class MainActivity : Activity() {
         info: WavInfo
     ): EditState =
         EditState(
+            trackId = tracks.getOrNull(activeIndex)?.id ?: 0,
             uri = info.uri,
             displayName =
                 sessionDisplayName
@@ -2059,23 +2161,37 @@ class MainActivity : Activity() {
         playbackActive =
             false
 
-        val currentWorking =
-            workingUri
+        val state =
+            editHistory.removeLast()
+
+        // The edit may belong to another track: switch to it first.
+        val targetIndex =
+            tracks.indexOfFirst { it.id == state.trackId }
+
+        if (targetIndex < 0) {
+            // Its track was removed; skip to the next older edit.
+            return undoLastEdit()
+        }
+
+        syncActiveTrack()
+
+        val target =
+            tracks[targetIndex]
 
         if (
-            currentWorking != null &&
+            target.isWorking &&
             ownedWorkingUris.remove(
-                currentWorking
+                target.uri
             )
         ) {
             WavFile.discardPending(
                 this,
-                currentWorking
+                target.uri
             )
         }
 
-        val state =
-            editHistory.removeLast()
+        activeIndex =
+            targetIndex
 
         workingUri =
             if (
@@ -2113,6 +2229,263 @@ class MainActivity : Activity() {
         )
 
         return true
+    }
+
+    // ---- project / tracks ------------------------------------------------
+
+    /** Copies the editor state of the active track back into [tracks]. */
+    private fun syncActiveTrack() {
+        val track = tracks.getOrNull(activeIndex) ?: return
+        val info = currentInfo ?: return
+        track.uri = info.uri
+        track.info = info
+        track.name = sessionDisplayName ?: info.displayName
+        track.dirty = editDirty
+        track.isWorking = workingUri == info.uri
+    }
+
+    /** Adds a track (or replaces the active one when full) and edits it. */
+    private fun addTrack(uri: Uri, displayName: String) {
+        player.stop()
+        playbackActive = false
+        syncActiveTrack()
+
+        val track = Track(
+            id = nextTrackId++,
+            baseUri = uri,
+            uri = uri,
+            name = displayName
+        )
+
+        if (tracks.size < Mixer.MAX_TRACKS) {
+            tracks += track
+            activeIndex = tracks.lastIndex
+        } else {
+            tracks[activeIndex] = track
+            showMessage("Дорожек уже ${Mixer.MAX_TRACKS}: заменена активная дорожка")
+        }
+
+        saveProject()
+        loadActiveTrack()
+    }
+
+    private fun activateTrack(index: Int) {
+        if (index == activeIndex && currentInfo != null) return
+        if (index !in tracks.indices) return
+        player.stop()
+        playbackActive = false
+        syncActiveTrack()
+        activeIndex = index
+        saveProject()
+        loadActiveTrack()
+    }
+
+    /** Loads the active track into the editor (keeps its edit state). */
+    private fun loadActiveTrack() {
+        val track = tracks.getOrNull(activeIndex)
+        if (track == null) {
+            currentInfo = null
+            sessionDisplayName = null
+            workingUri = null
+            editDirty = false
+            waveformView.showIdle()
+            refreshTracks()
+            updateEditButtons(RecorderService.recording)
+            return
+        }
+        workingUri = if (track.isWorking) track.uri else null
+        editDirty = track.dirty
+        sessionDisplayName = track.name
+        loadRecording(track.uri, track.name)
+    }
+
+    /** After a failed recording: show the active track again. */
+    private fun reloadActiveTrack() {
+        if (currentInfo == null && tracks.isNotEmpty()) loadActiveTrack()
+    }
+
+    private fun removeTrack(index: Int) {
+        if (index !in tracks.indices) return
+        player.stop()
+        playbackActive = false
+        syncActiveTrack()
+
+        val removed = tracks.removeAt(index)
+        if (removed.isWorking && ownedWorkingUris.remove(removed.uri)) {
+            WavFile.discardPending(this, removed.uri)
+        }
+
+        val wasActive = index == activeIndex
+        if (index < activeIndex) activeIndex--
+        activeIndex = activeIndex.coerceIn(0, (tracks.size - 1).coerceAtLeast(0))
+
+        saveProject()
+        if (wasActive || tracks.isEmpty()) {
+            currentInfo = null
+            loadActiveTrack()
+        } else {
+            refreshTracks()
+        }
+    }
+
+    private fun newProject() {
+        player.stop()
+        playbackActive = false
+        clearEditingSession()
+        tracks.clear()
+        activeIndex = 0
+        currentInfo = null
+        saveProject()
+        loadActiveTrack()
+        showMessage("Новый проект")
+    }
+
+    private fun onTrackMix(index: Int, mix: TrackMix) {
+        val track = tracks.getOrNull(index) ?: return
+        track.mix = mix
+        // Live while playing: same source order as the running playback.
+        val byId = tracks.associateBy { it.id }
+        val playing = playingTrackIds.mapNotNull { byId[it] }
+        if (playing.isNotEmpty()) {
+            player.setGains(Mixer.gains(playing.map { it.mix }))
+        }
+        refreshTracks()
+        saveProject()
+    }
+
+    private fun onTrackMenu(index: Int) {
+        val track = tracks.getOrNull(index) ?: return
+        val panBar = android.widget.SeekBar(this).apply {
+            max = 200
+            progress = ((track.mix.pan + 1f) * 100f).toInt()
+            setPadding(48, 32, 48, 16)
+        }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Дорожка ${index + 1}: ${track.name}")
+            .setMessage("Панорама: Л ← центр → П")
+            .setView(panBar)
+            .setPositiveButton("Готово") { _, _ ->
+                val pan = (panBar.progress - 100) / 100f
+                onTrackMix(index, track.mix.copy(pan = if (kotlin.math.abs(pan) < 0.03f) 0f else pan))
+            }
+            .setNeutralButton("По центру") { _, _ -> onTrackMix(index, track.mix.copy(pan = 0f)) }
+            .setNegativeButton("Удалить дорожку") { _, _ -> confirmRemoveTrack(index) }
+            .show()
+    }
+
+    private fun confirmRemoveTrack(index: Int) {
+        val track = tracks.getOrNull(index) ?: return
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Убрать дорожку из проекта?")
+            .setMessage(track.name + "\n\nФайл записи останется в «Записях».")
+            .setPositiveButton("Убрать") { _, _ -> removeTrack(index) }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun confirmNewProject() {
+        if (tracks.isEmpty()) return
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Новый проект?")
+            .setMessage("Дорожки уберутся из проекта, несохранённые правки пропадут. Файлы записей останутся.")
+            .setPositiveButton("Новый проект") { _, _ -> newProject() }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
+
+    private fun refreshTracks() {
+        if (!::trackPanel.isInitialized) return
+        trackPanel.render(
+            tracks.mapIndexed { i, t ->
+                TrackRow(t.name, t.mix, i == activeIndex && currentInfo != null, t.dirty)
+            }
+        )
+        tracksTitle.text = "ДОРОЖКИ ${tracks.size}/${Mixer.MAX_TRACKS}"
+        mixdownButton.isEnabled = tracks.any { it.info != null } && !RecorderService.recording
+        newProjectButton.isEnabled = tracks.isNotEmpty() && !RecorderService.recording
+    }
+
+    /** Renders all audible tracks to a stereo 24-bit WAV in Music/Volt1 Recorder. */
+    private fun mixdown() {
+        syncActiveTrack()
+        val sources = tracks.filter { it.info != null }
+        if (sources.isEmpty()) return
+        val gains = Mixer.gains(sources.map { it.mix })
+        player.stop()
+        playbackActive = false
+        setEditingBusy(true, "Сведение…")
+
+        Thread {
+            val result = runCatching {
+                val name = "Volt1_Mix_" +
+                    java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", java.util.Locale.US)
+                        .format(java.util.Date()) + "_24bit_48k_stereo.wav"
+                val writer = Wav24Writer(this, 48_000, 2, name)
+                var done = false
+                val pfds = sources.map {
+                    contentResolver.openFileDescriptor(it.info!!.uri, "r")
+                        ?: error("Не удалось открыть ${it.name}")
+                }
+                try {
+                    val inputs = pfds.map { java.io.FileInputStream(it.fileDescriptor) }
+                    val stats = MixRenderer.render(
+                        inputs.mapIndexed { i, input -> MixSource(input.channel, sources[i].info!!.layout) },
+                        gains,
+                        writer
+                    )
+                    inputs.forEach { runCatching { it.close() } }
+                    writer.closeAndPublish()
+                    done = true
+                    name to stats
+                } finally {
+                    pfds.forEach { runCatching { it.close() } }
+                    if (!done) runCatching { writer.abort() }
+                }
+            }
+            runOnUiThread {
+                result
+                    .onSuccess { (name, stats) ->
+                        val peak = TimeFormat.maxPeak(Pcm24.linearToDb(stats.peak.coerceAtMost(1f)))
+                        val clip = if (stats.clippedSamples > 0) " • перегруз: ${stats.clippedSamples} сэмпл." else ""
+                        setEditingBusy(false, "Сведено: $name • $peak$clip")
+                    }
+                    .onFailure { setEditingBusy(false, it.message ?: "Ошибка сведения") }
+            }
+        }.apply { name = "Volt1-Mixdown"; start() }
+    }
+
+    private fun projectFile() = java.io.File(filesDir, "project.txt")
+
+    private fun saveProject() {
+        val spec = ProjectSpec(
+            tracks.map { TrackSpec(it.baseUri.toString(), it.name, it.mix) },
+            activeIndex
+        )
+        runCatching { projectFile().writeText(spec.encode()) }
+    }
+
+    /** Restores the last project (unsaved edits are not kept across restarts). */
+    private fun restoreProject() {
+        val spec = ProjectSpec.decode(runCatching { projectFile().readText() }.getOrNull())
+        if (spec.tracks.isEmpty()) return
+        Thread {
+            val loaded = spec.tracks.mapNotNull { t ->
+                val uri = Uri.parse(t.baseUri)
+                runCatching { WavFile.readInfo(this, uri, t.name) }.getOrNull()?.let { info -> t to info }
+            }
+            runOnUiThread {
+                if (tracks.isNotEmpty() || RecorderService.active) return@runOnUiThread
+                loaded.forEach { (t, info) ->
+                    tracks += Track(nextTrackId++, info.uri, info.uri, t.name, t.mix, info)
+                }
+                activeIndex = spec.active.coerceIn(0, (tracks.size - 1).coerceAtLeast(0))
+                if (loaded.size < spec.tracks.size) {
+                    showMessage("Не найдено дорожек: ${spec.tracks.size - loaded.size}")
+                }
+                saveProject()
+                loadActiveTrack()
+            }
+        }.apply { name = "Volt1-Restore-Project"; start() }
     }
 
     private fun selectedFrames(
@@ -2205,6 +2578,13 @@ class MainActivity : Activity() {
                 now,
                 Pcm24.linearToDb(
                     meter.drainPeak()
+                )
+            )
+        } else if (playbackActive) {
+            meterBallistics.update(
+                now,
+                Pcm24.linearToDb(
+                    player.masterMeter.drainPeak()
                 )
             )
         } else {
@@ -2475,6 +2855,7 @@ class MainActivity : Activity() {
     }
 
     private data class EditState(
+        val trackId: Int,
         val uri: Uri,
         val displayName: String,
         val isWorking: Boolean,

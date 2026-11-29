@@ -49,7 +49,7 @@ class MainActivity : Activity() {
         TextView
 
     private lateinit var waveformView:
-        UnifiedWaveformView
+        MultitrackView
 
     private lateinit var meterView:
         LevelMeterView
@@ -116,6 +116,7 @@ class MainActivity : Activity() {
         var mix: TrackMix = TrackMix(),
         var fx: TrackEffects = TrackEffects(),
         var info: WavInfo? = null,
+        var peaks: FloatArray? = null,
         var dirty: Boolean = false,
         var isWorking: Boolean = false
     )
@@ -133,8 +134,6 @@ class MainActivity : Activity() {
     private var playingTrackIds: List<Int> =
         emptyList()
 
-    private lateinit var trackPanel:
-        TrackPanel
 
     private lateinit var tracksTitle:
         TextView
@@ -305,7 +304,7 @@ class MainActivity : Activity() {
 
                         info != null ->
                             (
-                                info.durationMs *
+                                timelineFrames() * 1000.0 / 48_000.0 *
                                     playbackPosition
                                 ).toLong()
 
@@ -757,13 +756,9 @@ class MainActivity : Activity() {
         mixdownButton.setOnClickListener { mixdown() }
         newProjectButton.setOnClickListener { confirmNewProject() }
 
-        trackPanel =
-            TrackPanel(
-                container = findViewById(R.id.tracksContainer),
-                onSelect = { activateTrack(it) },
-                onMixChanged = { index, mix -> onTrackMix(index, mix) },
-                onMenu = { onTrackMenu(it) }
-            )
+        waveformView.onLaneSelected = { activateTrack(it) }
+        waveformView.onLaneMixChanged = { index, mix -> onTrackMix(index, mix) }
+        waveformView.onLaneMenu = { onTrackMenu(it) }
 
         refreshTracks()
         restoreProject()
@@ -1452,17 +1447,13 @@ class MainActivity : Activity() {
                             ?.playbackPosition
                             ?: 0f
 
-                    waveformView
-                        .showEditable(
-                            values = peaks,
-                            trackDurationMs =
-                                info.durationMs,
-                            resetViewport =
-                                !keepViewport
-                        )
+                    tracks.getOrNull(activeIndex)?.peaks =
+                        peaks
 
-                    waveformView.totalFrames =
-                        info.totalFrames
+                    pushLanes(
+                        resetViewport =
+                            !keepViewport
+                    )
 
                     scheduleDetailLoad()
 
@@ -1555,7 +1546,7 @@ class MainActivity : Activity() {
 
         val cursorFrame =
             SelectionMath.cursorFrame(
-                info.totalFrames,
+                timelineFrames(),
                 playbackPosition
             )
 
@@ -1577,7 +1568,7 @@ class MainActivity : Activity() {
             ) {
                 selected.second
             } else {
-                info.totalFrames
+                timelineFrames()
             }
 
         val safeEnd =
@@ -1726,7 +1717,6 @@ class MainActivity : Activity() {
 
     /** Post-fader levels of the playing tracks, mapped to their rows. */
     private fun updateTrackLevels() {
-        if (!::trackPanel.isInitialized) return
         val levels = FloatArray(tracks.size)
         if (playbackActive) {
             playingTrackIds.forEachIndexed { source, id ->
@@ -1736,7 +1726,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        trackPanel.setLevels(android.os.SystemClock.uptimeMillis(), levels)
+        waveformView.setLaneLevels(android.os.SystemClock.uptimeMillis(), levels)
     }
 
     private fun startPlayheadAnimation() {
@@ -1756,10 +1746,11 @@ class MainActivity : Activity() {
         info: WavInfo,
         frame: Long
     ) {
-        if (info.totalFrames <= 0L) return
+        val timeline = timelineFrames()
+        if (timeline <= 0L || info.totalFrames <= 0L) return
 
         playbackPosition =
-            (frame.toDouble() / info.totalFrames.toDouble())
+            (frame.toDouble() / timeline.toDouble())
                 .toFloat()
                 .coerceIn(0f, 1f)
 
@@ -1848,6 +1839,17 @@ class MainActivity : Activity() {
         val info =
             currentInfo ?: return
 
+        if (
+            SelectionMath.cursorFrame(timelineFrames(), selectionStart) >=
+            info.totalFrames
+        ) {
+            showMessage(
+                "Выделение за концом этой дорожки"
+            )
+
+            return
+        }
+
         val (start, end) =
             selectedFrames(
                 info
@@ -1875,11 +1877,15 @@ class MainActivity : Activity() {
             frameMap?.let { makeMap ->
                 val map = makeMap(start, end)
                 val playhead = playheadAfter?.invoke(start, end) ?: map(start)
-                val oldTotal = info.totalFrames
+                val oldTotal = timelineFrames()
+                val activeId = tracks.getOrNull(activeIndex)?.id
                 ({ newInfo: WavInfo ->
+                    val others = tracks
+                        .filter { it.id != activeId }
+                        .maxOfOrNull { it.info?.totalFrames ?: 0L } ?: 0L
                     EditMapping.viewport(
                         oldTotal = oldTotal,
-                        newTotal = newInfo.totalFrames,
+                        newTotal = maxOf(others, newInfo.totalFrames),
                         visibleStart = visibleStart,
                         visibleEnd = visibleEnd,
                         playbackFrame = playhead,
@@ -2278,14 +2284,15 @@ class MainActivity : Activity() {
         if (index !in tracks.indices) return
         player.stop()
         playbackActive = false
+        val keep = currentInfo?.let { captureEditState(it) }
         syncActiveTrack()
         activeIndex = index
         saveProject()
-        loadActiveTrack()
+        loadActiveTrack(keep)
     }
 
     /** Loads the active track into the editor (keeps its edit state). */
-    private fun loadActiveTrack() {
+    private fun loadActiveTrack(keepView: EditState? = null) {
         val track = tracks.getOrNull(activeIndex)
         if (track == null) {
             currentInfo = null
@@ -2300,7 +2307,7 @@ class MainActivity : Activity() {
         workingUri = if (track.isWorking) track.uri else null
         editDirty = track.dirty
         sessionDisplayName = track.name
-        loadRecording(track.uri, track.name)
+        loadRecording(track.uri, track.name, restoreState = keepView)
     }
 
     /** After a failed recording: show the active track again. */
@@ -2423,12 +2430,8 @@ class MainActivity : Activity() {
     }
 
     private fun refreshTracks() {
-        if (!::trackPanel.isInitialized) return
-        trackPanel.render(
-            tracks.mapIndexed { i, t ->
-                TrackRow(t.name, t.mix, i == activeIndex && currentInfo != null, t.dirty, t.fx.anyEnabled)
-            }
-        )
+        if (!::tracksTitle.isInitialized) return
+        if (currentInfo != null) pushLanes()
         tracksTitle.text = "ДОРОЖКИ ${tracks.size}/${Mixer.MAX_TRACKS}"
         mixdownButton.isEnabled = tracks.any { it.info != null } && !RecorderService.recording
         newProjectButton.isEnabled = tracks.isNotEmpty() && !RecorderService.recording
@@ -2501,12 +2504,15 @@ class MainActivity : Activity() {
         Thread {
             val loaded = spec.tracks.mapNotNull { t ->
                 val uri = Uri.parse(t.baseUri)
-                runCatching { WavFile.readInfo(this, uri, t.name) }.getOrNull()?.let { info -> t to info }
+                runCatching {
+                    val info = WavFile.readInfo(this, uri, t.name)
+                    Triple(t, info, WavFile.loadWaveform(this, info, WAVEFORM_POINTS))
+                }.getOrNull()
             }
             runOnUiThread {
                 if (tracks.isNotEmpty() || RecorderService.active) return@runOnUiThread
-                loaded.forEach { (t, info) ->
-                    tracks += Track(nextTrackId++, info.uri, info.uri, t.name, t.mix, t.fx, info)
+                loaded.forEach { (t, info, peaks) ->
+                    tracks += Track(nextTrackId++, info.uri, info.uri, t.name, t.mix, t.fx, info, peaks)
                 }
                 activeIndex = spec.active.coerceIn(0, (tracks.size - 1).coerceAtLeast(0))
                 if (loaded.size < spec.tracks.size) {
@@ -2518,14 +2524,51 @@ class MainActivity : Activity() {
         }.apply { name = "Volt1-Restore-Project"; start() }
     }
 
+    /** Selection on the project timeline, clipped to the active track. */
     private fun selectedFrames(
         info: WavInfo
-    ): Pair<Long, Long> =
-        SelectionMath.selectedFrames(
-            info.totalFrames,
+    ): Pair<Long, Long> {
+        val (s, e) = SelectionMath.selectedFrames(
+            timelineFrames(),
             selectionStart,
             selectionEnd
         )
+        val start = s.coerceAtMost(info.totalFrames - 1L)
+        val end = e.coerceIn(start + 1L, info.totalFrames)
+        return start to end
+    }
+
+    /** Frames of the longest track: the shared timeline. */
+    private fun timelineFrames(): Long {
+        val active = currentInfo?.totalFrames ?: 0L
+        val others = tracks.maxOfOrNull { it.info?.totalFrames ?: 0L } ?: 0L
+        return maxOf(active, others, 1L)
+    }
+
+    /** Pushes all tracks to the lanes view. */
+    private fun pushLanes(resetViewport: Boolean = false) {
+        if (RecorderService.recording) return
+        if (tracks.isEmpty()) {
+            waveformView.showIdle()
+            return
+        }
+        waveformView.setLanes(
+            tracks.map {
+                MultitrackView.Lane(
+                    id = it.id,
+                    name = it.name,
+                    peaks = it.peaks ?: FloatArray(0),
+                    frames = it.info?.totalFrames ?: 0L,
+                    mix = it.mix,
+                    effects = it.fx.anyEnabled,
+                    dirty = it.dirty
+                )
+            },
+            activeIndex,
+            timelineFrames(),
+            resetViewport
+        )
+    }
 
     private fun updateEditButtons(
         recording: Boolean
@@ -2723,15 +2766,17 @@ class MainActivity : Activity() {
             (end + marginAfter).coerceAtMost(1f)
 
         val total =
-            info.totalFrames
+            timelineFrames()
 
         val startFrame =
             SelectionMath.cursorFrame(total, windowStart)
 
+        if (startFrame >= info.totalFrames) return
+
         val endFrame =
             kotlin.math.ceil(total.toDouble() * windowEnd.toDouble())
                 .toLong()
-                .coerceIn(startFrame + 1L, total)
+                .coerceIn(startFrame + 1L, info.totalFrames)
 
         // ~2 points per pixel across the whole loaded window.
         val points =

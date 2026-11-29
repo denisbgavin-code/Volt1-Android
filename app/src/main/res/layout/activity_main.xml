@@ -48,7 +48,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
                     android:fontFamily="monospace"
-                    android:text="v0.7.0"
+                    android:text="v0.8.0"
                     android:textColor="#5E6672"
                     android:textSize="10sp" />
 
@@ -121,7 +121,7 @@
                         android:textSize="11sp" />
                 </LinearLayout>
 
-                <com.volt1.recorder.UnifiedWaveformView
+                <com.volt1.recorder.MultitrackView
                     android:id="@+id/waveform"
                     android:layout_width="match_parent"
                     android:layout_height="0dp"
@@ -272,12 +272,6 @@
                 android:textColor="@color/tool_text"
                 android:textSize="11sp" />
         </LinearLayout>
-
-        <LinearLayout
-            android:id="@+id/tracksContainer"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical" />
 
         <TextView
             android:layout_width="match_parent"
@@ -545,7 +539,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:gravity="center"
-                android:text="Касание — перейти · удержать и вести — выделить · щипок — масштаб · свайп — сдвиг · «Назад» — отменить"
+                android:text="Касание — перейти · удержать и вести — выделить · щипок — масштаб · свайп — сдвиг · тянуть низ дорожки — высота · двойное касание фейдера — 0 дБ · удержать слева — меню дорожки"
                 android:textColor="#4E5560"
                 android:textSize="10sp" />
         </LinearLayout>

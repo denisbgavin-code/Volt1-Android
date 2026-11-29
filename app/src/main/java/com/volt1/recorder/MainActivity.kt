@@ -114,6 +114,7 @@ class MainActivity : Activity() {
         var uri: Uri,
         var name: String,
         var mix: TrackMix = TrackMix(),
+        var fx: TrackEffects = TrackEffects(),
         var info: WavInfo? = null,
         var dirty: Boolean = false,
         var isWorking: Boolean = false
@@ -1619,6 +1620,9 @@ class MainActivity : Activity() {
         playingTrackIds =
             playing.map { it.id }
 
+        player.processor =
+            EffectsProcessor(playing.map { it.fx })
+
         player.play(
             context = this,
             sources = playing.map { it.info!! },
@@ -2355,6 +2359,31 @@ class MainActivity : Activity() {
 
     private fun onTrackMenu(index: Int) {
         val track = tracks.getOrNull(index) ?: return
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Дорожка ${index + 1}: ${track.name}")
+            .setItems(arrayOf("Эффекты…", "Панорама…", "Убрать дорожку")) { _, which ->
+                when (which) {
+                    0 -> EffectsDialog.show(this, track.name, track.fx) { onTrackEffects(index, it) }
+                    1 -> showPanDialog(index)
+                    2 -> confirmRemoveTrack(index)
+                }
+            }
+            .show()
+    }
+
+    private fun onTrackEffects(index: Int, fx: TrackEffects) {
+        val track = tracks.getOrNull(index) ?: return
+        track.fx = fx
+        // Live while playing, same source order as the running playback.
+        val byId = tracks.associateBy { it.id }
+        val playing = playingTrackIds.mapNotNull { byId[it] }
+        (player.processor as? EffectsProcessor)?.update(playing.map { it.fx })
+        refreshTracks()
+        saveProject()
+    }
+
+    private fun showPanDialog(index: Int) {
+        val track = tracks.getOrNull(index) ?: return
         val panBar = android.widget.SeekBar(this).apply {
             max = 200
             progress = ((track.mix.pan + 1f) * 100f).toInt()
@@ -2369,7 +2398,7 @@ class MainActivity : Activity() {
                 onTrackMix(index, track.mix.copy(pan = if (kotlin.math.abs(pan) < 0.03f) 0f else pan))
             }
             .setNeutralButton("По центру") { _, _ -> onTrackMix(index, track.mix.copy(pan = 0f)) }
-            .setNegativeButton("Удалить дорожку") { _, _ -> confirmRemoveTrack(index) }
+            .setNegativeButton("Отмена", null)
             .show()
     }
 
@@ -2397,7 +2426,7 @@ class MainActivity : Activity() {
         if (!::trackPanel.isInitialized) return
         trackPanel.render(
             tracks.mapIndexed { i, t ->
-                TrackRow(t.name, t.mix, i == activeIndex && currentInfo != null, t.dirty)
+                TrackRow(t.name, t.mix, i == activeIndex && currentInfo != null, t.dirty, t.fx.anyEnabled)
             }
         )
         tracksTitle.text = "ДОРОЖКИ ${tracks.size}/${Mixer.MAX_TRACKS}"
@@ -2431,7 +2460,8 @@ class MainActivity : Activity() {
                     val stats = MixRenderer.render(
                         inputs.mapIndexed { i, input -> MixSource(input.channel, sources[i].info!!.layout) },
                         gains,
-                        writer
+                        writer,
+                        EffectsProcessor(sources.map { it.fx })
                     )
                     inputs.forEach { runCatching { it.close() } }
                     writer.closeAndPublish()
@@ -2458,7 +2488,7 @@ class MainActivity : Activity() {
 
     private fun saveProject() {
         val spec = ProjectSpec(
-            tracks.map { TrackSpec(it.baseUri.toString(), it.name, it.mix) },
+            tracks.map { TrackSpec(it.baseUri.toString(), it.name, it.mix, it.fx) },
             activeIndex
         )
         runCatching { projectFile().writeText(spec.encode()) }
@@ -2476,7 +2506,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (tracks.isNotEmpty() || RecorderService.active) return@runOnUiThread
                 loaded.forEach { (t, info) ->
-                    tracks += Track(nextTrackId++, info.uri, info.uri, t.name, t.mix, info)
+                    tracks += Track(nextTrackId++, info.uri, info.uri, t.name, t.mix, t.fx, info)
                 }
                 activeIndex = spec.active.coerceIn(0, (tracks.size - 1).coerceAtLeast(0))
                 if (loaded.size < spec.tracks.size) {

@@ -49,6 +49,7 @@ class MixPlayer {
     fun play(
         context: Context,
         sources: List<WavInfo>,
+        offsets: List<Long>,
         mixGains: MixGains,
         startFrame: Long,
         endFrameExclusive: Long,
@@ -56,6 +57,7 @@ class MixPlayer {
         onFinished: (String?) -> Unit
     ) {
         stop()
+        require(offsets.size == sources.size)
         require(sources.size == mixGains.size && sources.isNotEmpty())
         gains = mixGains
         meters.forEach { it.reset() }
@@ -73,7 +75,7 @@ class MixPlayer {
                     track = createTrack()
                     if (!publishTrack(localStop, track)) return@Thread
 
-                    playRange(context, sources, track, startFrame, endFrameExclusive, localStop, onProgress)
+                    playRange(context, sources, offsets, track, startFrame, endFrameExclusive, localStop, onProgress)
                 } catch (t: Throwable) {
                     errorMessage = t.message ?: t.javaClass.simpleName
                 } finally {
@@ -150,6 +152,7 @@ class MixPlayer {
     private fun playRange(
         context: Context,
         sources: List<WavInfo>,
+        offsets: List<Long>,
         track: AudioTrack,
         startFrame: Long,
         endFrameExclusive: Long,
@@ -192,15 +195,15 @@ class MixPlayer {
                     val gl = g.left.getOrElse(i) { 0f }
                     val gr = g.right.getOrElse(i) { 0f }
                     val layout = sources[i].layout
-                    val available = min(frames.toLong(), layout.totalFrames - position).toInt()
-                    if (available <= 0) {
+                    val o = TimelineMath.overlap(position, frames, offsets[i], layout.totalFrames)
+                    if (o.isEmpty) {
                         meters[i].onBlock(0f, 0)
                         continue
                     }
-                    readFullyAt(channels[i], ByteBuffer.wrap(bytes, 0, available * 3), layout.frameOffset(position))
-                    Mixer.decodeToFloat(bytes, available, samples)
-                    proc?.process(i, samples, available)
-                    val peak = Mixer.accumulate(samples, available, gl, gr, mix)
+                    readFullyAt(channels[i], ByteBuffer.wrap(bytes, 0, o.count * 3), layout.frameOffset(o.fileStart))
+                    Mixer.decodeToFloat(bytes, o.count, samples)
+                    proc?.process(i, samples, o.count)
+                    val peak = Mixer.accumulate(samples, o.count, gl, gr, mix, o.destination)
                     meters[i].onBlock(peak.coerceAtMost(1f), if (peak >= 1f) 1 else 0)
                 }
                 proc?.processMaster(mix, frames)

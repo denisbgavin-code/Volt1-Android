@@ -15,7 +15,13 @@ import android.widget.TextView
 import kotlin.math.roundToInt
 
 /** What a track row shows. */
-data class TrackRow(val name: String, val mix: TrackMix, val active: Boolean, val dirty: Boolean)
+data class TrackRow(
+    val name: String,
+    val mix: TrackMix,
+    val active: Boolean,
+    val dirty: Boolean,
+    val effects: Boolean = false
+)
 
 /**
  * Track list under the waveform: per track name (tap = edit this track,
@@ -57,7 +63,7 @@ class TrackPanel(
             row.root.setBackgroundResource(
                 if (t.active) R.drawable.studio_card_connected else R.drawable.studio_card
             )
-            val label = "${i + 1}  ${t.name}" + if (t.dirty) " •" else ""
+            val label = "${i + 1}  ${t.name}" + (if (t.dirty) " •" else "") + (if (t.effects) "  FX" else "")
             if (row.name.text.toString() != label) row.name.text = label
             row.name.setTextColor(if (t.active) COLOR_ACTIVE else COLOR_TEXT)
             styleToggle(row.mute, t.mix.mute, COLOR_MUTE)

@@ -4,7 +4,8 @@ package com.volt1.recorder
 data class TrackSpec(
     val baseUri: String,
     val name: String,
-    val mix: TrackMix = TrackMix()
+    val mix: TrackMix = TrackMix(),
+    val fx: TrackEffects = TrackEffects()
 )
 
 /** Persisted project: up to [Mixer.MAX_TRACKS] tracks and the active one. */
@@ -23,7 +24,8 @@ data class ProjectSpec(
             append(t.mix.gainDb).append('\t')
             append(t.mix.pan).append('\t')
             append(if (t.mix.mute) 1 else 0).append('\t')
-            append(if (t.mix.solo) 1 else 0).append('\n')
+            append(if (t.mix.solo) 1 else 0).append('\t')
+            append(t.fx.encode()).append('\n')
         }
     }
 
@@ -52,7 +54,9 @@ data class ProjectSpec(
                                 pan = (f[3].toFloatOrNull() ?: 0f).coerceIn(-1f, 1f),
                                 mute = f[4] == "1",
                                 solo = f[5] == "1"
-                            )
+                            ),
+                            // Older project files have no effects field.
+                            fx = TrackEffects.decode(f.getOrNull(6))
                         )
                     }
                 }

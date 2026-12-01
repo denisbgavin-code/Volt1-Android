@@ -42,7 +42,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
                     android:fontFamily="monospace"
-                    android:text="v0.8.2"
+                    android:text="v0.9.0"
                     android:textColor="#5E6672"
                     android:textSize="10sp" />
 
@@ -352,6 +352,38 @@
                     android:layout_height="24dp"
                     android:layout_marginEnd="5dp"
                     android:background="#2A3038" />
+                <Button
+                    android:id="@+id/addTrack"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="@drawable/studio_button_tool"
+                    android:minWidth="44dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:stateListAnimator="@null"
+                    android:text="+ Дорожка"
+                    android:textAllCaps="false"
+                    android:textColor="@color/tool_text"
+                    android:textSize="13sp" />
+                <Button
+                    android:id="@+id/removeTrack"
+                    style="?android:attr/buttonBarButtonStyle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:layout_marginEnd="5dp"
+                    android:background="@drawable/studio_button_tool"
+                    android:minWidth="44dp"
+                    android:minHeight="0dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:stateListAnimator="@null"
+                    android:text="Убрать дорожку"
+                    android:textAllCaps="false"
+                    android:textColor="@color/tool_text"
+                    android:textSize="13sp" />
                 <Button
                     android:id="@+id/takes"
                     style="?android:attr/buttonBarButtonStyle"

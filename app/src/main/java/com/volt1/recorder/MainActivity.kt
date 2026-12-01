@@ -203,6 +203,9 @@ class MainActivity : Activity() {
     private var previousRecordingState =
         false
 
+    private var lastShownServiceError =
+        ""
+
     private val handler =
         Handler(
             Looper.getMainLooper()
@@ -477,6 +480,19 @@ class MainActivity : Activity() {
                     recording
 
                 updateBackCallback()
+
+                // A capture that fails before it starts recording never
+                // flips `recording`: show its reason loudly once.
+                val serviceStatus2 = RecorderService.status
+                if (
+                    !recording &&
+                    !previousRecordingState &&
+                    serviceStatus2.startsWith("Запись остановлена") &&
+                    serviceStatus2 != lastShownServiceError
+                ) {
+                    lastShownServiceError = serviceStatus2
+                    showMessage(serviceStatus2)
+                }
 
                 if (!playbackActive) {
                     updateTrackLevels()
@@ -1127,6 +1143,8 @@ class MainActivity : Activity() {
         recordStartFrame =
             if (hasAudio) SelectionMath.cursorFrame(timelineFrames(), playbackPosition) else 0L
         overdubPending = hasAudio
+
+        lastShownServiceError = ""
 
         statusView.text =
             "Проверка тракта Volt 1…"

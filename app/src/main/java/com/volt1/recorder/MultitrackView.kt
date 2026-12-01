@@ -103,6 +103,10 @@ class MultitrackView @JvmOverloads constructor(
     private val clipHeaderMoving = fill(Color.rgb(70, 110, 92))
     private val clipEdge = stroke(Color.rgb(70, 80, 92), 1f)
     private val clipHeaderHeight = dp(16f)
+    private val stripHeaderPaint = fill(Color.rgb(30, 35, 42))
+    private val menuDots = text(Color.rgb(220, 226, 234), 16f).apply { isFakeBoldText = true }
+    private val hintTitle = text(Color.rgb(201, 208, 216), 15f).apply { textAlign = Paint.Align.CENTER; isFakeBoldText = true }
+    private val hintText = text(Color.rgb(127, 135, 147), 12f).apply { textAlign = Paint.Align.CENTER }
 
     private fun fill(c: Int) = Paint().apply { color = c; style = Paint.Style.FILL }
     private fun stroke(c: Int, w: Float) = Paint().apply { color = c; style = Paint.Style.STROKE; strokeWidth = dp(w) }
@@ -373,10 +377,13 @@ class MultitrackView @JvmOverloads constructor(
 
     // ---- strip geometry (per lane) -------------------------------------------
     private val stripRect = RectF()
-    private fun muteRect(top: Float, out: RectF) = out.set(dp(6f), top + dp(18f), dp(32f), top + dp(40f))
-    private fun soloRect(top: Float, out: RectF) = out.set(dp(6f), top + dp(44f), dp(32f), top + dp(66f))
-    private fun faderRect(top: Float, h: Float, out: RectF) = out.set(dp(40f), top + dp(10f), dp(60f), top + h - dp(10f))
-    private fun meterRect(top: Float, h: Float, out: RectF) = out.set(dp(68f), top + dp(10f), dp(78f), top + h - dp(10f))
+    /** Strip header: track number + "⋯" menu, tap target over the full strip width. */
+    private val stripHeader = dp(20f)
+    private fun menuRect(top: Float, out: RectF) = out.set(0f, top, stripWidth, top + stripHeader)
+    private fun muteRect(top: Float, out: RectF) = out.set(dp(6f), top + dp(22f), dp(32f), top + dp(44f))
+    private fun soloRect(top: Float, out: RectF) = out.set(dp(6f), top + dp(47f), dp(32f), top + dp(69f))
+    private fun faderRect(top: Float, h: Float, out: RectF) = out.set(dp(40f), top + dp(26f), dp(60f), top + h - dp(8f))
+    private fun meterRect(top: Float, h: Float, out: RectF) = out.set(dp(68f), top + dp(26f), dp(78f), top + h - dp(8f))
 
     private fun faderYForDb(r: RectF, db: Float): Float {
         val p = FaderMath.dbToProgress(db) / FaderMath.STEPS.toFloat()
@@ -413,6 +420,12 @@ class MultitrackView @JvmOverloads constructor(
     private fun drawEmpty(canvas: Canvas, w: Float, h: Float) {
         for (i in 1 until 8) canvas.drawLine(w * i / 8f, 0f, w * i / 8f, h, grid)
         canvas.drawLine(0f, h / 2f, w, h / 2f, center)
+        if (mode == Mode.EMPTY) {
+            canvas.drawRect(0f, h / 2f - dp(46f), w, h / 2f + dp(40f), background)
+            canvas.drawText("Проект пуст", w / 2f, h / 2f - dp(18f), hintTitle)
+            canvas.drawText("● ЗАПИСЬ — записать с Volt 1", w / 2f, h / 2f + dp(4f), hintText)
+            canvas.drawText("«+ Дорожка» — пустая дорожка · «Добавить…» — открыть WAV", w / 2f, h / 2f + dp(24f), hintText)
+        }
     }
 
     private fun ensureBuffers(columns: Int) {
@@ -522,6 +535,14 @@ class MultitrackView @JvmOverloads constructor(
             }
         }
 
+        if (lane.frames <= 0L) {
+            val cy = top + lh / 2f
+            canvas.drawText(
+                if (isActive) "Пустая дорожка — ● ЗАПИСЬ запишет сюда" else "Пустая дорожка — коснитесь, чтобы выбрать",
+                left + tw / 2f, cy + dp(4f), hintText
+            )
+        }
+
         // title in the clip header (or at the lane start if scrolled away)
         val title = "${index + 1}  ${lane.name}" + (if (lane.dirty) " •" else "") + (if (lane.effects) "  FX" else "")
         val tx = max(left, cx0) + dp(6f)
@@ -542,14 +563,20 @@ class MultitrackView @JvmOverloads constructor(
         val gx = left + tw / 2f
         canvas.drawLine(gx - dp(12f), bottom - dp(3f), gx + dp(12f), bottom - dp(3f), grip)
 
-        drawStrip(canvas, lane, top, lh, isActive)
+        drawStrip(canvas, index, lane, top, lh, isActive)
     }
 
-    private fun drawStrip(canvas: Canvas, lane: Lane, top: Float, lh: Float, isActive: Boolean) {
+    private fun drawStrip(canvas: Canvas, index: Int, lane: Lane, top: Float, lh: Float, isActive: Boolean) {
         stripRect.set(0f, top, stripWidth, top + lh)
         canvas.drawRect(stripRect, if (isActive) stripActiveBg else stripBg)
         if (isActive) canvas.drawRect(0f, top, dp(3f), top + lh, activeBar)
         canvas.drawLine(stripWidth, top, stripWidth, top + lh, separator)
+
+        // header: number + menu button (tap)
+        menuRect(top, r1)
+        canvas.drawRect(r1.left + dp(3f), r1.top, r1.right, r1.bottom, stripHeaderPaint)
+        canvas.drawText((index + 1).toString(), dp(9f), top + dp(14f), if (isActive) laneTitleActive else laneTitle)
+        canvas.drawText("⋯", stripWidth - dp(18f), top + dp(15f), menuDots)
 
         // M / S stacked vertically
         muteRect(top, r1)
@@ -687,7 +714,8 @@ class MultitrackView @JvmOverloads constructor(
                 onPlayheadChanged?.invoke(playbackPosition)
                 selectionChanged()
             }
-            Gesture.STRIP_TAP -> {
+            Gesture.STRIP_TAP, Gesture.MOVE_CLIP -> {
+                if (gesture == Gesture.MOVE_CLIP && moved) return@Runnable
                 gesture = Gesture.NONE
                 onLaneMenu?.invoke(dragLane)
             }
@@ -786,6 +814,7 @@ class MultitrackView @JvmOverloads constructor(
                     }
                     Gesture.FADER -> applyFader(y)
                     Gesture.MOVE_CLIP -> if (moved) {
+                        cancelHoldTimer()
                         val framesPerPx = (visibleEnd - visibleStart) * totalFrames / timelineWidth()
                         val raw = moveStartOffset + ((x - downX) * framesPerPx).toLong()
                         val lane = lanes[dragLane]
@@ -891,6 +920,7 @@ class MultitrackView @JvmOverloads constructor(
             if (x >= cs && x <= ce) {
                 moveStartOffset = lane.offset
                 moveOffset = lane.offset
+                armLongPress()
                 return Gesture.MOVE_CLIP
             }
         }
@@ -908,6 +938,10 @@ class MultitrackView @JvmOverloads constructor(
     private fun tapStrip(x: Float, y: Float) {
         val lane = lanes.getOrNull(dragLane) ?: return
         val top = laneTop(dragLane)
+        if (y < top + stripHeader) {
+            onLaneMenu?.invoke(dragLane)
+            return
+        }
         muteRect(top, r1)
         if (r1.contains(x, y) || (x < dp(36f) && y < top + dp(42f) && y > top + dp(14f))) {
             onLaneMixChanged?.invoke(dragLane, lane.mix.copy(mute = !lane.mix.mute))

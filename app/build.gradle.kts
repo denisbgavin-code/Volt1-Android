@@ -13,8 +13,8 @@ android {
         applicationId = "com.volt1.recorder"
         minSdk = 31
         targetSdk = 36
-        versionCode = 22
-        versionName = "0.8.2"
+        versionCode = 24
+        versionName = "0.9.1"
     }
 
     buildTypes {

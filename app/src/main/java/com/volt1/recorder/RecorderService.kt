@@ -378,10 +378,22 @@ class RecorderService : Service() {
     }
 
     /** Free bytes on the shared storage volume, or -1 if unknown. */
-    private fun freeStorageBytes(): Long =
-        runCatching {
-            StatFs(Environment.getExternalStorageDirectory().absolutePath).availableBytes
-        }.getOrDefault(-1L)
+    /**
+     * Free bytes on the volume MediaStore writes to, or -1 if unknown.
+     * The app's own external files dir is on that volume and needs no
+     * permission; StatFs on the shared root is only a fallback. A reading
+     * of 0 is treated as unknown: some devices report 0 for paths the app
+     * may not stat, and a wrong 0 must never block recording.
+     */
+    private fun freeStorageBytes(): Long {
+        val candidates = listOfNotNull(
+            runCatching { getExternalFilesDir(null)?.usableSpace }.getOrNull(),
+            runCatching {
+                StatFs(Environment.getExternalStorageDirectory().absolutePath).availableBytes
+            }.getOrNull()
+        ).filter { it > 0L }
+        return candidates.maxOrNull() ?: -1L
+    }
 
     private fun awaitValidConfiguration(
         audioRecord: AudioRecord

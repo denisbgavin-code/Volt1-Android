@@ -121,7 +121,16 @@ class MainActivity : Activity() {
         var offset: Long = 0L,
         var dirty: Boolean = false,
         var isWorking: Boolean = false
-    )
+    ) {
+        /** A track waiting for a recording: no file yet. */
+        val isEmpty: Boolean get() = uri == Uri.EMPTY
+    }
+
+    // Recording target (set when REC is pressed).
+    private var recordTrackId = -1
+    private var recordStartFrame = 0L
+    private var overdubPending = false
+    private var overdubActive = false
 
     private val tracks =
         mutableListOf<Track>()
@@ -144,6 +153,12 @@ class MainActivity : Activity() {
         Button
 
     private lateinit var newProjectButton:
+        Button
+
+    private lateinit var addTrackButton:
+        Button
+
+    private lateinit var removeTrackButton:
         Button
 
     private val meterBallistics =
@@ -187,6 +202,9 @@ class MainActivity : Activity() {
 
     private var previousRecordingState =
         false
+
+    private var lastShownServiceError =
+        ""
 
     private val handler =
         Handler(
@@ -238,10 +256,10 @@ class MainActivity : Activity() {
                 ) {
                     player.stop()
                     playbackActive = false
-                    playbackPosition = 0f
-                    // The project stays; the new take becomes a new track.
+                    // The project stays; the take goes into the armed track.
                     syncActiveTrack()
                     currentInfo = null
+                    if (overdubPending) startOverdubPlayback()
                     selectionStart = 0f
                     selectionEnd = 1f
 
@@ -261,6 +279,12 @@ class MainActivity : Activity() {
                     !recording &&
                     previousRecordingState
                 ) {
+                    if (overdubActive) {
+                        player.stop()
+                        playbackActive = false
+                        overdubActive = false
+                    }
+
                     val finishedName =
                         RecorderService.currentFile
 
@@ -270,7 +294,7 @@ class MainActivity : Activity() {
                     when {
                         savedUri.isNotBlank() &&
                             finishedName.isNotBlank() -> {
-                            addTrack(
+                            fillRecordedTrack(
                                 Uri.parse(
                                     savedUri
                                 ),
@@ -304,7 +328,7 @@ class MainActivity : Activity() {
                         recording ->
                             RecorderService.elapsedMs
 
-                        info != null ->
+                        tracks.any { it.info != null } ->
                             (
                                 timelineFrames() * 1000.0 / 48_000.0 *
                                     playbackPosition
@@ -425,9 +449,10 @@ class MainActivity : Activity() {
                     }
                 )
 
+                // Always tappable: without Volt 1 the tap explains why.
                 startButton.isEnabled =
-                    voltPresent &&
-                        !recording
+                    !recording &&
+                        !RecorderService.active
 
                 stopButton.isEnabled =
                     recording ||
@@ -445,7 +470,7 @@ class MainActivity : Activity() {
 
                 playButton.isEnabled =
                     !recording &&
-                        info != null
+                        tracks.any { it.info != null }
 
                 updateEditButtons(
                     recording
@@ -455,6 +480,19 @@ class MainActivity : Activity() {
                     recording
 
                 updateBackCallback()
+
+                // A capture that fails before it starts recording never
+                // flips `recording`: show its reason loudly once.
+                val serviceStatus2 = RecorderService.status
+                if (
+                    !recording &&
+                    !previousRecordingState &&
+                    serviceStatus2.startsWith("Запись остановлена") &&
+                    serviceStatus2 != lastShownServiceError
+                ) {
+                    lastShownServiceError = serviceStatus2
+                    showMessage(serviceStatus2)
+                }
 
                 if (!playbackActive) {
                     updateTrackLevels()
@@ -757,6 +795,10 @@ class MainActivity : Activity() {
 
         mixdownButton.setOnClickListener { mixdown() }
         findViewById<Button>(R.id.help).setOnClickListener { showHelp() }
+        addTrackButton = findViewById(R.id.addTrack)
+        removeTrackButton = findViewById(R.id.removeTrack)
+        addTrackButton.setOnClickListener { addEmptyTrack(activate = true) }
+        removeTrackButton.setOnClickListener { confirmRemoveTrack(activeIndex) }
         newProjectButton.setOnClickListener { confirmNewProject() }
 
         waveformView.onLaneSelected = { activateTrack(it) }
@@ -1052,9 +1094,16 @@ class MainActivity : Activity() {
         if (
             volt == null
         ) {
-            showMessage(
-                "Volt 1 не найден"
-            )
+            android.app.AlertDialog.Builder(this)
+                .setTitle("Volt 1 не подключён")
+                .setMessage(
+                    "Запись идёт только с Volt 1, чтобы гарантировать 24 бит / 48 кГц без обработки Android.\n\n" +
+                        "Подключите Volt 1 кабелем USB-C (через OTG-переходник, если нужно). " +
+                        "Если телефон не тянет питание, подайте на Volt 1 внешнее питание 5 В.\n\n" +
+                        "Без Volt 1 можно открыть готовый WAV: «Добавить…»."
+                )
+                .setPositiveButton("Понятно", null)
+                .show()
 
             return
         }
@@ -1072,21 +1121,30 @@ class MainActivity : Activity() {
             return
         }
 
-        if (
-            tracks.size >=
-            Mixer.MAX_TRACKS
-        ) {
-            showMessage(
-                "Уже ${Mixer.MAX_TRACKS} дорожки — удалите одну, чтобы записать новую"
-            )
-
-            return
+        // Target: the active track if it is empty, else a new empty track.
+        val active = tracks.getOrNull(activeIndex)
+        if (active == null || !active.isEmpty) {
+            if (tracks.size >= Mixer.MAX_TRACKS) {
+                showMessage(
+                    "Уже ${Mixer.MAX_TRACKS} дорожки — уберите одну или выберите пустую"
+                )
+                return
+            }
+            addEmptyTrack(activate = true)
         }
 
         player.stop()
         playbackActive = false
-        playbackPosition = 0f
         syncActiveTrack()
+
+        // The take starts at the playhead (0 in an empty project).
+        val hasAudio = tracks.any { it.info != null }
+        recordTrackId = tracks[activeIndex].id
+        recordStartFrame =
+            if (hasAudio) SelectionMath.cursorFrame(timelineFrames(), playbackPosition) else 0L
+        overdubPending = hasAudio
+
+        lastShownServiceError = ""
 
         statusView.text =
             "Проверка тракта Volt 1…"
@@ -1538,15 +1596,19 @@ class MainActivity : Activity() {
     }
 
     private fun playSelection() {
-        val info =
-            currentInfo ?: return
+        if (tracks.none { it.info != null }) return
+        val info = currentInfo
 
         player.stop()
 
+        // Selection only limits playback on a track with audio.
         val selected =
-            selectedFrames(
-                info
-            )
+            if (info != null) {
+                val (s0, e0) = selectedFrames(info)
+                activeOffset() + s0 to activeOffset() + e0
+            } else {
+                0L to timelineFrames()
+            }
 
         val cursorFrame =
             SelectionMath.cursorFrame(
@@ -1592,7 +1654,7 @@ class MainActivity : Activity() {
         // playback only reach their own (stopped) clock.
         val clock =
             PlayheadClock(
-                info.sampleRate
+                48_000
             ).apply {
                 start(
                     cursorFrame,
@@ -1649,7 +1711,6 @@ class MainActivity : Activity() {
                         error == null
                     ) {
                         showPlayheadFrame(
-                            info,
                             clock.estimate(
                                 System.nanoTime()
                             )
@@ -1688,14 +1749,10 @@ class MainActivity : Activity() {
                 val clock =
                     playheadClock
 
-                val info =
-                    currentInfo
-
                 if (
                     !playbackActive ||
                     clock == null ||
-                    !clock.running ||
-                    info == null
+                    !clock.running
                 ) {
                     playheadAnimating =
                         false
@@ -1704,7 +1761,6 @@ class MainActivity : Activity() {
                 }
 
                 showPlayheadFrame(
-                    info,
                     clock.estimate(
                         System.nanoTime()
                     )
@@ -1748,11 +1804,10 @@ class MainActivity : Activity() {
     }
 
     private fun showPlayheadFrame(
-        info: WavInfo,
         frame: Long
     ) {
         val timeline = timelineFrames()
-        if (timeline <= 0L || info.totalFrames <= 0L) return
+        if (timeline <= 0L) return
 
         playbackPosition =
             (frame.toDouble() / timeline.toDouble())
@@ -2317,10 +2372,87 @@ class MainActivity : Activity() {
             updateEditButtons(RecorderService.recording)
             return
         }
+        if (track.isEmpty) {
+            // Nothing to edit; lanes still show the other tracks.
+            currentInfo = null
+            sessionDisplayName = track.name
+            workingUri = null
+            editDirty = false
+            pushLanes()
+            refreshTracks()
+            updateEditButtons(RecorderService.recording)
+            statusView.text = "Пустая дорожка ${activeIndex + 1}: ● ЗАПИСЬ запишет сюда"
+            return
+        }
         workingUri = if (track.isWorking) track.uri else null
         editDirty = track.dirty
         sessionDisplayName = track.name
         loadRecording(track.uri, track.name, restoreState = keepView)
+    }
+
+    /** "+ Дорожка": an empty track to record into. */
+    private fun addEmptyTrack(activate: Boolean) {
+        if (tracks.size >= Mixer.MAX_TRACKS) {
+            showMessage("Уже ${Mixer.MAX_TRACKS} дорожки — уберите одну")
+            return
+        }
+        syncActiveTrack()
+        val number = tracks.size + 1
+        tracks += Track(nextTrackId++, Uri.EMPTY, Uri.EMPTY, "Дорожка $number")
+        if (activate) {
+            activeIndex = tracks.lastIndex
+            currentInfo = null
+        }
+        saveProject()
+        if (activate) loadActiveTrack() else refreshTracks()
+    }
+
+    /** A finished take fills the track it was recorded into. */
+    private fun fillRecordedTrack(uri: Uri, name: String) {
+        val index = tracks.indexOfFirst { it.id == recordTrackId && it.isEmpty }
+        if (index < 0) {
+            addTrack(uri, name)
+            return
+        }
+        val track = tracks[index]
+        track.baseUri = uri
+        track.uri = uri
+        track.name = name
+        track.offset = recordStartFrame
+        activeIndex = index
+        recordTrackId = -1
+        saveProject()
+        currentInfo = null
+        loadActiveTrack()
+        if (track.offset > 0L) {
+            showMessage(
+                "Записано с ${TimeFormat.duration(track.offset * 1000L / 48_000L)}. " +
+                    "Если дубль сдвинут относительно других дорожек — потяните его за заголовок"
+            )
+        }
+    }
+
+    /** While recording, play the other tracks from the take's start. */
+    private fun startOverdubPlayback() {
+        overdubPending = false
+        val playing = tracks.filter { it.info != null }
+        if (playing.isEmpty()) return
+        val end = timelineFrames()
+        if (recordStartFrame >= end) return
+        playingTrackIds = playing.map { it.id }
+        player.processor = EffectsProcessor(playing.map { it.fx })
+        overdubActive = true
+        playbackActive = true
+        player.play(
+            context = this,
+            sources = playing.map { it.info!! },
+            offsets = playing.map { it.offset },
+            mixGains = Mixer.gains(playing.map { it.mix }),
+            startFrame = recordStartFrame,
+            endFrameExclusive = end,
+            onProgress = {},
+            onFinished = { runOnUiThread { if (overdubActive) playbackActive = false } }
+        )
     }
 
     /** After a failed recording: show the active track again. */
@@ -2381,11 +2513,12 @@ class MainActivity : Activity() {
         val track = tracks.getOrNull(index) ?: return
         android.app.AlertDialog.Builder(this)
             .setTitle("Дорожка ${index + 1}: ${track.name}")
-            .setItems(arrayOf("Эффекты…", "Панорама…", "Убрать дорожку")) { _, which ->
+            .setItems(arrayOf("Эффекты…", "Панорама…", "Записать на эту дорожку", "Убрать дорожку")) { _, which ->
                 when (which) {
                     0 -> EffectsDialog.show(this, track.name, track.fx) { onTrackEffects(index, it) }
                     1 -> showPanDialog(index)
-                    2 -> confirmRemoveTrack(index)
+                    2 -> armTrack(index)
+                    3 -> confirmRemoveTrack(index)
                 }
             }
             .show()
@@ -2415,7 +2548,8 @@ class MainActivity : Activity() {
                     "• Тянуть заголовок файла — сдвинуть файл по времени\n" +
                     "• Тянуть нижний край дорожки — высота\n" +
                     "• Слева: M — заглушить, S — соло, фейдер (двойное касание — 0 дБ), индикатор\n" +
-                    "• Удержать левую часть — меню: эффекты, панорама, убрать\n\n" +
+                    "• «⋯» слева вверху дорожки (или удержать заголовок файла) — меню: эффекты, панорама, записать сюда, убрать\n" +
+                    "• «+ Дорожка» — пустая дорожка; ● ЗАПИСЬ пишет в активную пустую дорожку с позиции бегунка, другие дорожки при этом звучат\n\n" +
                     "Волна\n" +
                     "• Касание — перейти; касание вне выделения — снять выделение\n" +
                     "• Удержать и вести — выделить участок\n" +
@@ -2457,11 +2591,25 @@ class MainActivity : Activity() {
             .show()
     }
 
+    /** Records the next take onto [index]: empty tracks are filled, others get a new empty track. */
+    private fun armTrack(index: Int) {
+        val track = tracks.getOrNull(index) ?: return
+        if (track.isEmpty) {
+            activateTrack(index)
+            statusView.text = "Дорожка ${index + 1} готова к записи: нажмите ● ЗАПИСЬ"
+        } else {
+            showMessage("На дорожке уже есть запись. «+ Дорожка» добавит пустую")
+        }
+    }
+
     private fun confirmRemoveTrack(index: Int) {
         val track = tracks.getOrNull(index) ?: return
         android.app.AlertDialog.Builder(this)
             .setTitle("Убрать дорожку из проекта?")
-            .setMessage(track.name + "\n\nФайл записи останется в «Записях».")
+            .setMessage(
+                if (track.isEmpty) track.name
+                else track.name + "\n\nФайл записи останется в «Записях»."
+            )
             .setPositiveButton("Убрать") { _, _ -> removeTrack(index) }
             .setNegativeButton("Отмена", null)
             .show()
@@ -2479,10 +2627,12 @@ class MainActivity : Activity() {
 
     private fun refreshTracks() {
         if (!::tracksTitle.isInitialized) return
-        if (currentInfo != null) pushLanes()
+        if (tracks.isNotEmpty()) pushLanes() else if (!RecorderService.recording) waveformView.showIdle()
         tracksTitle.text = "ДОРОЖКИ ${tracks.size}/${Mixer.MAX_TRACKS}"
         mixdownButton.isEnabled = tracks.any { it.info != null } && !RecorderService.recording
         newProjectButton.isEnabled = tracks.isNotEmpty() && !RecorderService.recording
+        addTrackButton.isEnabled = tracks.size < Mixer.MAX_TRACKS && !RecorderService.recording
+        removeTrackButton.isEnabled = tracks.isNotEmpty() && !RecorderService.recording
     }
 
     /** Renders all audible tracks to a stereo 24-bit WAV in Music/Volt1 Recorder. */
@@ -2539,7 +2689,9 @@ class MainActivity : Activity() {
 
     private fun saveProject() {
         val spec = ProjectSpec(
-            tracks.map { TrackSpec(it.baseUri.toString(), it.name, it.mix, it.fx, it.offset) },
+            tracks.map {
+                TrackSpec(if (it.isEmpty) "" else it.baseUri.toString(), it.name, it.mix, it.fx, it.offset)
+            },
             activeIndex
         )
         runCatching { projectFile().writeText(spec.encode()) }
@@ -2551,6 +2703,7 @@ class MainActivity : Activity() {
         if (spec.tracks.isEmpty()) return
         Thread {
             val loaded = spec.tracks.mapNotNull { t ->
+                if (t.baseUri.isBlank()) return@mapNotNull Triple(t, null, null)
                 val uri = Uri.parse(t.baseUri)
                 runCatching {
                     val info = WavFile.readInfo(this, uri, t.name)
@@ -2560,7 +2713,11 @@ class MainActivity : Activity() {
             runOnUiThread {
                 if (tracks.isNotEmpty() || RecorderService.active) return@runOnUiThread
                 loaded.forEach { (t, info, peaks) ->
-                    tracks += Track(nextTrackId++, info.uri, info.uri, t.name, t.mix, t.fx, info, peaks, t.offsetFrames)
+                    tracks += if (info == null) {
+                        Track(nextTrackId++, Uri.EMPTY, Uri.EMPTY, t.name, t.mix, t.fx)
+                    } else {
+                        Track(nextTrackId++, info.uri, info.uri, t.name, t.mix, t.fx, info, peaks, t.offsetFrames)
+                    }
                 }
                 activeIndex = spec.active.coerceIn(0, (tracks.size - 1).coerceAtLeast(0))
                 if (loaded.size < spec.tracks.size) {
@@ -2608,7 +2765,7 @@ class MainActivity : Activity() {
             tracks.map {
                 MultitrackView.Lane(
                     id = it.id,
-                    name = it.name,
+                    name = if (it.isEmpty) "${it.name} — пусто" else it.name,
                     peaks = it.peaks ?: FloatArray(0),
                     frames = it.info?.totalFrames ?: 0L,
                     offset = it.offset,
@@ -2648,7 +2805,8 @@ class MainActivity : Activity() {
                 MAX_FULL_SELECTION
 
         playButton.isEnabled =
-            hasFile
+            !recording &&
+                tracks.any { it.info != null }
 
         fitButton.isEnabled =
             hasFile

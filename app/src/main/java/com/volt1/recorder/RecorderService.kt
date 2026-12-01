@@ -32,6 +32,7 @@ class RecorderService : Service() {
 
     private var worker: Thread? = null
     private var recorder: AudioRecord? = null
+    private var clock: Volt48kClock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -178,32 +179,56 @@ class RecorderService : Service() {
 
             status = "Инициализация USB PCM32 / 48 кГц…"
 
-            val audioRecord = AudioRecord.Builder()
-                .setContext(this)
-                .setAudioSource(audioSource)
-                .setAudioFormat(requestedFormat)
-                .setBufferSizeInBytes(recordBufferSize)
-                .setPrivacySensitive(true)
-                .build()
+            // Volt 1 shares one clock between input and output: keep its
+            // output at 48 kHz so the input is not opened at 96 kHz.
+            clock = Volt48kClock.acquire(audioManager)
 
-            recorder = audioRecord
+            var opened: AudioRecord? = null
+            for (attempt in 1..RATE_ATTEMPTS) {
+                val candidate = AudioRecord.Builder()
+                    .setContext(this)
+                    .setAudioSource(audioSource)
+                    .setAudioFormat(requestedFormat)
+                    .setBufferSizeInBytes(recordBufferSize)
+                    .setPrivacySensitive(true)
+                    .build()
 
-            if (audioRecord.state != AudioRecord.STATE_INITIALIZED) {
-                error("AudioRecord не инициализирован")
+                recorder = candidate
+
+                if (candidate.state != AudioRecord.STATE_INITIALIZED) {
+                    error("AudioRecord не инициализирован")
+                }
+
+                if (!candidate.setPreferredDevice(device)) {
+                    error("Android отказался выбрать Volt 1")
+                }
+
+                candidate.startRecording()
+
+                if (candidate.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                    error("Android не начал запись")
+                }
+
+                val config = awaitValidConfiguration(candidate)
+                val halRate = config.format.sampleRate
+
+                if (halRate == SAMPLE_RATE || attempt == RATE_ATTEMPTS) {
+                    // Last attempt: validation reports the wrong rate.
+                    validateCapturePath(candidate, device, config)
+                    opened = candidate
+                    break
+                }
+
+                // Hardware clocked at another rate: reopen after the 48 kHz
+                // output had time to take over the shared clock.
+                status = "Volt 1 работает на ${halRate / 1000} кГц — переключаю на 48 кГц…"
+                runCatching { candidate.stop() }
+                runCatching { candidate.release() }
+                recorder = null
+                if (clock == null) clock = Volt48kClock.acquire(audioManager)
+                SystemClock.sleep(RATE_RETRY_DELAY_MS)
             }
-
-            if (!audioRecord.setPreferredDevice(device)) {
-                error("Android отказался выбрать Volt 1")
-            }
-
-            audioRecord.startRecording()
-
-            if (audioRecord.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-                error("Android не начал запись")
-            }
-
-            val initialConfig = awaitValidConfiguration(audioRecord)
-            validateCapturePath(audioRecord, device, initialConfig)
+            val audioRecord = opened ?: error("AudioRecord не открыт")
 
             val recordFormat = audioRecord.format
             val sourceChannels = audioRecord.channelCount
@@ -364,6 +389,8 @@ class RecorderService : Service() {
         } finally {
             runCatching { recorder?.release() }
             recorder = null
+            runCatching { clock?.release() }
+            clock = null
 
             if (!published) {
                 runCatching { writer?.abort() }
@@ -462,8 +489,10 @@ class RecorderService : Service() {
 
         if (hardware.sampleRate != SAMPLE_RATE) {
             error(
-                "Hardware/HAL работает ${hardware.sampleRate} Hz; " +
-                    "ресэмплинг запрещён"
+                "Volt 1 работает на ${hardware.sampleRate / 1000} кГц, а нужно 48 кГц " +
+                    "(пересчёт частоты запрещён). Поставьте на паузу другие приложения со звуком, " +
+                    "переподключите Volt 1 и повторите. Если не помогает: Настройки → Для разработчиков → " +
+                    "«Отключить USB-аудиомаршрутизацию»"
             )
         }
 
@@ -570,6 +599,10 @@ class RecorderService : Service() {
         const val EXTRA_DEVICE_ID = "device_id"
 
         private const val SAMPLE_RATE = 48_000
+
+        /** Opens of the input until the hardware runs at 48 kHz. */
+        private const val RATE_ATTEMPTS = 3
+        private const val RATE_RETRY_DELAY_MS = 700L
         private const val SOURCE_BYTES_PER_SAMPLE = 4
 
         // Request USB endpoint channels 0 and 1. The actual AudioRecord client
